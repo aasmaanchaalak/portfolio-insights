@@ -1015,7 +1015,10 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             if (foCodes.has(g.code)) chips.push('F&O');
             const value = ret1DByCode.get(g.code) ?? null;
             return { code: g.code, name: displayName(g.code, g.name, g.types.length), fullName: g.name, value, chips };
-        }).sort((a, b) => (a.value ?? 0) - (b.value ?? 0)); // weakest day first
+        })
+            // A stock up today doesn't read as weakening — hide it until it turns.
+            .filter(g => g.value == null || g.value <= 0)
+            .sort((a, b) => (a.value ?? 0) - (b.value ?? 0)); // weakest day first
 
         // Mirror for good signals → "Strengthening" panel.
         const CHIP_LABEL_GOOD: Record<string, string> = {
@@ -1043,7 +1046,10 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             if (foCodes.has(g.code)) chips.push('F&O');
             const value = ret1DByCode.get(g.code) ?? null;
             return { code: g.code, name: displayName(g.code, g.name, g.types.length), fullName: g.name, value, chips };
-        }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)); // strongest day first
+        })
+            // A stock down today doesn't read as strengthening — hide it.
+            .filter(g => g.value == null || g.value >= 0)
+            .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)); // strongest day first
 
         return { weakTechnicals, weakGroups, goodTechnicals, goodGroups };
     }, [transitionAlerts, currentStates, alertItems, foCodes]);
@@ -1434,7 +1440,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                     )}
                 </h2>
 
-                {(categorizedAlerts.weakGroups.length + categorizedAlerts.goodTechnicals.length) === 0 ? (
+                {(categorizedAlerts.weakGroups.length + categorizedAlerts.goodGroups.length) === 0 ? (
                     <div className="empty-alerts">No state changes detected since last update</div>
                 ) : (
                     <div className="alerts-grid">
