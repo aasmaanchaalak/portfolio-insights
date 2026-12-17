@@ -32,6 +32,9 @@ import { FODataPage } from './components/fo/FODataPage';
 import { PfTransactionsUpload, TxnApplyResult, TXN_TEMPLATE_HEADERS, TXN_TEMPLATE_EXAMPLE } from './components/PfTransactionsUpload';
 import { FoHolding } from '../lib/fo/types';
 import { RATIO_DEFS, RATIO_KEYS, RATIO_ALIAS_MAP, normalizeHeader } from '../lib/ratios';
+import { groupByCode, holdingReturn, LedgerTxn } from '../lib/ledgerReturns';
+import { LedgerTable } from './components/LedgerTable';
+import { ExitsView } from './components/ExitsView';
 
 type SortKey = keyof Stock;
 type SortDirection = 'ascending' | 'descending';
@@ -240,7 +243,7 @@ const PP_COLUMNS: PPCol[] = [
     { key: 'return3M', label: '3M %', group: 'Performance', align: 'right', cell: it => <PctColored v={it.return3M} />, foot: s => <PctColored v={s.return3M} /> },
     { key: 'return6M', label: '6M %', group: 'Performance', align: 'right', cell: it => <PctColored v={it.return6M} />, foot: s => <PctColored v={s.return6M} /> },
     { key: 'return1Y', label: '1Y %', group: 'Performance', align: 'right', cell: it => <PctColored v={it.return1Y} />, foot: s => <PctColored v={s.return1Y} /> },
-    { key: 'irr', label: 'IRR %', group: 'Performance', align: 'right', cell: it => (it.irr == null ? <span className="pp-note" title="No entry date recorded — set it on the Entry Data page">no entry date</span> : <span title="Annualized return (CAGR) from entry date using avg cost. Held < 1yr shows simple return since entry."><PctColored v={it.irr} /></span>), foot: s => <PctColored v={s.irr} /> },
+    { key: 'irr', label: 'IRR %', group: 'Performance', align: 'right', cell: it => (it.irr == null ? <span className="pp-note" title="No entry date recorded — set it on the Entry Data page">no entry date</span> : <span title="Annualized money-weighted return (XIRR) from the dated buys and sells in the ledger; holdings from before the ledger count as one buy at avg cost on the entry date. Held < 1yr shows simple return on money put in."><PctColored v={it.irr} /></span>), foot: s => <PctColored v={s.irr} /> },
     // Fundamentals
     { key: 'priceToEarning', label: 'P/E', group: 'Fundamentals', align: 'right', cell: it => <PlainNum v={it.priceToEarning} />, foot: s => <PlainNum v={s.priceToEarning} /> },
     { key: 'marketCap', label: 'Market cap', short: 'Mkt cap', group: 'Fundamentals', align: 'right', cell: it => fmtMarketCapCr(it.marketCap) ?? <PPDash />, foot: s => fmtMarketCapCr(s.marketCap) ?? null },
@@ -927,6 +930,8 @@ const GridKeyPage: React.FC<{
                 </div>
             </div>
             )}
+
+            <LedgerTable key={status} />
         </div>
     );
 };
@@ -1048,9 +1053,10 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
         if (accountView.startsWith('acct:') && accts.some(a => a.portfolio === accountView.slice(5))) return accountView;
         return 'all';
     }, [accountView, accountsData]);
-    const gridKeyData: GridKeyData[] = useMemo(() => {
+    // Accounts in the current selection (null = all).
+    const selectedAccounts: Set<string> | null = useMemo(() => {
         const accountView = accountViewValid;
-        if (accountView === 'all' || !accountsData || accountsData.holdings.length === 0) return allGridKeyData;
+        if (accountView === 'all' || !accountsData || accountsData.holdings.length === 0) return null;
         let selected: Set<string>;
         if (accountView.startsWith('fo:')) {
             const fo = accountView.slice(3);
@@ -1058,9 +1064,13 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
         } else if (accountView.startsWith('acct:')) {
             selected = new Set([accountView.slice(5)]);
         } else {
-            return allGridKeyData;
+            return null;
         }
-        if (selected.size === 0) return allGridKeyData;
+        return selected.size === 0 ? null : selected;
+    }, [accountViewValid, accountsData]);
+    const gridKeyData: GridKeyData[] = useMemo(() => {
+        const selected = selectedAccounts;
+        if (!selected || !accountsData) return allGridKeyData;
         const nameByCode = new Map<string, string>();
         for (const g of allGridKeyData) {
             const code = g.nseCode || g.bseCode;
@@ -1095,7 +1105,21 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
         return [...merged.values()]
             .filter(m => (m.quantity || 0) > 1)
             .map(({ cost, costQty, ...g }) => ({ ...g, averageBuyPrice: costQty > 0 ? cost / costQty : g.averageBuyPrice }));
-    }, [accountViewValid, accountsData, allGridKeyData]);
+    }, [selectedAccounts, accountsData, allGridKeyData]);
+
+    // Ledger buys and sells (from daily holdings statements) for the IRR column,
+    // limited to the selected accounts. Hidden from analysts.
+    const [ledgerTxns, setLedgerTxns] = useState<LedgerTxn[]>([]);
+    useEffect(() => {
+        if (isAnalyst) return;
+        let cancelled = false;
+        fetch('/api/ledger').then(r => (r.ok ? r.json() : null)).then(d => { if (!cancelled && Array.isArray(d?.entries)) setLedgerTxns(d.entries); }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [isAnalyst]);
+    const ledgerByCode = useMemo(
+        () => groupByCode(selectedAccounts ? ledgerTxns.filter(e => selectedAccounts.has(e.portfolio ?? '')) : ledgerTxns),
+        [ledgerTxns, selectedAccounts]
+    );
 
     // Default sort = portfolio weight descending (Part II: never alphabetical —
     // alphabetical buries an 18% position beneath a 0.06% one).
@@ -1394,7 +1418,11 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 bucket: matchedStock?.bucket || null,
                 entryDate: matchedStock?.entryDate || null,
                 entryPrice: matchedStock?.entryPrice || null,
-                irr: computeIRR(matchedStock?.entryDate, item.averageBuyPrice, currentPrice),
+                // Ledger buys/sells when there are any (dated flows); else one lump sum at avg cost.
+                irr: (() => {
+                    const r = holdingReturn(ledgerByCode.get(item.nseCode || item.bseCode || ''), matchedStock?.entryDate, item.quantity, item.averageBuyPrice, currentPrice);
+                    return r === undefined ? computeIRR(matchedStock?.entryDate, item.averageBuyPrice, currentPrice) : r;
+                })(),
                 positioning: matchedStock?.positioning || null,
                 pledgedQty,
                 pledgedWhere,
@@ -1402,7 +1430,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 mtf: !!matchedStock?.mtf
             };
         });
-    }, [gridKeyData, stocks]);
+    }, [gridKeyData, stocks, ledgerByCode]);
 
     // Calculate total and add weightage
     const totalCurrentAmount = useMemo(() => {
@@ -2912,7 +2940,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
 
 
 const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAnalyst?: boolean }> = ({ gridKeyData, stocks, isAnalyst = false }) => {
-    const [selectedChart, setSelectedChart] = useState<'allocation' | 'performance' | 'growth' | 'sectors' | 'rotation' | 'value' | 'quality' | 'events' | 'themes' | 'deals' | 'factsheet'>('allocation');
+    const [selectedChart, setSelectedChart] = useState<'allocation' | 'performance' | 'growth' | 'sectors' | 'rotation' | 'value' | 'quality' | 'events' | 'themes' | 'deals' | 'factsheet' | 'ledger' | 'exits'>('allocation');
     const [portfolioHistory, setPortfolioHistory] = useState<{date: string; value: number; timestamp: number}[]>([]);
     const [metricsHistory, setMetricsHistory] = useState<({ date: string } & PortfolioMetricsSnapshot)[]>([]);
 
@@ -4651,6 +4679,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 <button className={selectedChart === 'themes' ? 'active' : ''} onClick={() => setSelectedChart('themes')}>Themes</button>
                 <button className={selectedChart === 'deals' ? 'active' : ''} onClick={() => setSelectedChart('deals')}>Bulk/Block Deals</button>
                 {!isAnalyst && <button className={selectedChart === 'factsheet' ? 'active' : ''} onClick={() => setSelectedChart('factsheet')}>Factsheet</button>}
+                {!isAnalyst && <button className={selectedChart === 'ledger' ? 'active' : ''} onClick={() => setSelectedChart('ledger')}>Ledger</button>}
+                {!isAnalyst && <button className={selectedChart === 'exits' ? 'active' : ''} onClick={() => setSelectedChart('exits')}>Exits</button>}
             </div>
 
             <div className="charts-container">
@@ -4664,6 +4694,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 {selectedChart === 'events' && <CorporateEventsChart />}
                 {selectedChart === 'themes' && <ThemesChart />}
                 {selectedChart === 'deals' && <BulkDealsChart />}
+                {selectedChart === 'ledger' && !isAnalyst && <LedgerTable />}
+                {selectedChart === 'exits' && !isAnalyst && <ExitsView />}
                 {selectedChart === 'factsheet' && <FactsheetPage stocks={stocks} gridKeyData={gridKeyData} portfolioHistory={portfolioHistory} isAnalyst={isAnalyst} />}
             </div>
         </div>

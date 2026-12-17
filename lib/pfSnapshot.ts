@@ -7,6 +7,7 @@
 // - moves fully-exited stocks to Pipeline → Exited-Watch and records the
 //   realised exit
 // - saves the F&O account's rows and every account's rows (account split)
+// - records the changes since the last statement in the ledger (lib/ledger.ts)
 
 import {
   getGridKeyData,
@@ -22,6 +23,8 @@ import { upsertExitedWatchIdea } from './pipeline/queries';
 import { setHoldings } from './fo/queries';
 import { getOpsSettings } from './firmSettings';
 import { saveAccountHoldings } from './accounts';
+import { recordLedger, LedgerHolding } from './ledger';
+import { getCachedPrices } from './livePriceCache';
 
 export interface AccountRowInput {
   portfolio: string;
@@ -42,6 +45,7 @@ export interface SnapshotInput {
   by: string;                        // user name for audit / Exited-Watch
   entryHints?: DatePriceHints;
   exitHints?: DatePriceHints;
+  source?: 'statement' | 'transactions';  // daily holdings statement (default) or transactions upload
 }
 
 export interface SnapshotResult {
@@ -182,6 +186,45 @@ export async function saveHoldingsSnapshot(input: SnapshotInput): Promise<Snapsh
   } catch (exitError) {
     // Never let pipeline sync break the upload.
     console.error('Error syncing exited holdings to pipeline:', exitError);
+  }
+
+  // Ledger: what changed since the last statement. Never breaks the upload.
+  try {
+    const [portfolioData, live] = await Promise.all([getPortfolioData(), getCachedPrices()]);
+    const prices: Record<string, number> = {};
+    for (const st of portfolioData || []) {
+      if (!st.currentPrice) continue;
+      if (st.nseCode) prices[String(st.nseCode).toUpperCase()] = st.currentPrice;
+      if (st.bseCode) prices[String(st.bseCode).toUpperCase()] = st.currentPrice;
+    }
+    for (const [k, q] of Object.entries(live?.prices || {})) if (q?.price > 0) prices[k.toUpperCase()] = q.price;
+
+    const accounts = Array.isArray(accountRows)
+      ? accountRows.filter((h: any) => h && String(h.portfolio || '').trim() && Number(h.quantity) > 0 && (h.nseCode || h.bseCode))
+      : [];
+    const holdings: LedgerHolding[] = accounts.length > 0
+      ? accounts.map((h: any) => ({
+        portfolio: String(h.portfolio).trim(), code: h.nseCode || h.bseCode, nseCode: h.nseCode || null, bseCode: h.bseCode || null,
+        name: h.name, qty: Number(h.quantity),
+        avg: h.averageBuyPrice != null && isFinite(Number(h.averageBuyPrice)) ? Number(h.averageBuyPrice) : null,
+      }))
+      : gridKeyData.filter((h: any) => (h.nseCode || h.bseCode) && Number(h.quantity) > 0).map((h: any) => ({
+        portfolio: '', code: h.nseCode || h.bseCode, nseCode: h.nseCode || null, bseCode: h.bseCode || null,
+        name: h.scripName || h.nseCode || h.bseCode, qty: Number(h.quantity),
+        avg: h.averageBuyPrice != null && isFinite(Number(h.averageBuyPrice)) ? Number(h.averageBuyPrice) : null,
+      }));
+    const asOf = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); // IST
+    await recordLedger({
+      holdings,
+      mode: accounts.length > 0 ? 'accounts' : 'combined',
+      prices,
+      sellHints: exitHints,
+      asOf,
+      source: input.source ?? 'statement',
+      by,
+    });
+  } catch (ledgerError) {
+    console.error('Error recording ledger:', ledgerError);
   }
 
   // Save the holdings

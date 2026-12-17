@@ -14,6 +14,7 @@ import {
 import './positioning/positioning.css';
 import { FOOverviewSection } from './fo/FOOverviewSection';
 import { useFoDashboard } from './fo/FOPage';
+import { periodReturn, PeriodResult, PeriodHolding, PeriodBuy, PeriodTrim, PeriodExit } from '../../lib/periodReturns';
 
 interface PrivateInvestments {
     totalInvested: number;
@@ -101,14 +102,18 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
     const [transitionAlerts, setTransitionAlerts] = useState<Alert[]>([]);
     const [storedAlerts, setStoredAlerts] = useState<Alert[]>([]);
     const [performersPeriod, setPerformersPeriod] = useState<'daily' | 'yearly'>('daily');
-    const [driverPeriod, setDriverPeriod] = useState<'1D' | '1M' | '3M' | '6M' | '1Y' | 'ALL'>('1D');
+    const [driverPeriod, setDriverPeriod] = useState<'1D' | '1M' | '3M' | 'YTD' | '1Y' | 'ALL'>('1D');
     const [statesLoaded, setStatesLoaded] = useState(false);
     const [alertsLoaded, setAlertsLoaded] = useState(false);
     const [benchmark, setBenchmark] = useState<BenchmarkData | null>(null);
     const [peSummary, setPeSummary] = useState<PEFactsheetSummary | null>(null);
     const [positioningData, setPositioningData] = useState<Record<string, { conviction: string; strategyType: string; actionIntent: string }>>({});
     const [fyStartPrices, setFyStartPrices] = useState<Record<string, number>>({});
-    const [realizedExits, setRealizedExits] = useState<any[]>([]);
+    // Full exits (with window start prices) and partial sells, for period returns.
+    const [exitData, setExitData] = useState<{ exits: any[]; trims: any[] }>({ exits: [], trims: [] });
+    // Ledger entries (from daily holdings statements): buys inside a window
+    // are measured from their cost.
+    const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
     const [alertsRefreshIn, setAlertsRefreshIn] = useState<string>('');
     const hasProcessedStates = useRef(false);
     const scrollPositionRef = useRef(0);
@@ -315,12 +320,20 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             .catch(err => console.error('Error loading FY-start prices:', err));
     }, []);
 
-    // Load realized exits — sold positions still contribute to FY returns.
+    // Load exits and partial sells — sold positions still count in period returns.
     useEffect(() => {
-        fetch('/api/realized-exits')
+        fetch('/api/exits')
             .then(r => (r.ok ? r.json() : null))
-            .then(d => d?.exits && setRealizedExits(d.exits))
-            .catch(err => console.error('Error loading realized exits:', err));
+            .then(d => d && setExitData({ exits: d.exits || [], trims: d.trims || [] }))
+            .catch(err => console.error('Error loading exits:', err));
+    }, []);
+
+    // Load ledger entries (empty for analysts).
+    useEffect(() => {
+        fetch('/api/ledger')
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => Array.isArray(d?.entries) && setLedgerEntries(d.entries))
+            .catch(err => console.error('Error loading ledger:', err));
     }, []);
 
     // Generate transition alerts and save current states (runs only once)
@@ -562,203 +575,117 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
         return enrichedData.reduce((total, item) => total + (item.calculatedAmount || 0), 0);
     }, [enrichedData]);
 
-    // Helper function to check if stock is less than 1 year old
-    const isNewStock = (entryDate: string | null | undefined): boolean => {
-        if (!entryDate) return false; // No entry date = old stock
-        const entry = new Date(entryDate);
-        const oneYearAgo = new Date();
-        oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-        return entry > oneYearAgo;
-    };
+    // ===== Period returns (Weekly / Monthly / Yearly / YTD / Return Drivers) =====
+    // One method for every window (lib/periodReturns.ts): shares held at the
+    // window start move by the stock's return; shares the ledger shows were
+    // bought inside the window are measured from their cost; partial sells and
+    // full exits inside the window count from their start value to the sale.
+    type PeriodKey = '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'ALL';
 
-    // Helper function to get effective 1Y return for a stock
-    const getEffective1YReturn = (item: any): number | null => {
-        const entryDate = item.entryDate;
-        const entryPrice = item.entryPrice;
-        const currentPrice = item.currentPrice;
-
-        // If new stock (< 1 year old) and has entry price, calculate actual return
-        if (isNewStock(entryDate) && entryPrice && currentPrice) {
-            return ((currentPrice - entryPrice) / entryPrice) * 100;
-        }
-        // Otherwise use screener's 1Y return
-        return item.return1Y;
-    };
-
-    // Check if stock was bought more recently than N months ago
-    const isNewerThanMonths = (entryDate: string | null | undefined, months: number): boolean => {
-        if (!entryDate) return false;
-        const entry = new Date(entryDate);
-        const cutoff = new Date();
-        cutoff.setMonth(cutoff.getMonth() - months);
-        return entry > cutoff;
-    };
-
-    // Effective return over a fixed window: for stocks bought within the window,
-    // use actual return since entry instead of the full screener window return.
-    const getEffectivePeriodReturn = (item: any, screenerReturn: number | null, months: number): number | null => {
-        const { entryDate, entryPrice, currentPrice } = item;
-        if (isNewerThanMonths(entryDate, months) && entryPrice && currentPrice) {
-            return ((currentPrice - entryPrice) / entryPrice) * 100;
-        }
-        return screenerReturn;
-    };
-
-    // Per-stock return used for the Return Drivers section, by selected period
-    const getDriverReturn = (item: any): number | null => {
-        switch (driverPeriod) {
-            case '1D':
-                return item.return1D;
-            case '1M':
-                return getEffectivePeriodReturn(item, item.return1M, 1);
-            case '3M':
-                return getEffectivePeriodReturn(item, item.return3M, 3);
-            case '6M':
-                return getEffectivePeriodReturn(item, item.return6M, 6);
-            case '1Y':
-                return getEffective1YReturn(item) ?? item.return6M ?? item.return3M ?? null;
-            case 'ALL':
-                return item.gainPercentage ?? null;
-            default:
-                return null;
-        }
-    };
-
-    // Calculate P&L metrics
-    const pnlMetrics = useMemo(() => {
-        // Calculate weighted daily, weekly, monthly, yearly P&L
-        let dailyPnL = 0;
-        let weeklyPnL = 0;
-        let monthlyPnL = 0;
-        let yearlyPnL = 0;
-
-        enrichedData.forEach(item => {
-            const value = item.calculatedAmount || 0;
-            if (item.return1D !== null) {
-                // P&L for today = value * return1D / (100 + return1D)
-                dailyPnL += value * item.return1D / (100 + item.return1D);
-            }
-            if (item.return1W !== null) {
-                weeklyPnL += value * item.return1W / (100 + item.return1W);
-            }
-            if (item.return1M !== null) {
-                monthlyPnL += value * item.return1M / (100 + item.return1M);
-            }
-            // For yearly P&L, use effective return (actual return for new stocks, screener for old)
-            const effective1YReturn = getEffective1YReturn(item);
-            if (effective1YReturn !== null) {
-                yearlyPnL += value * effective1YReturn / (100 + effective1YReturn);
-            }
-        });
-
-        // Calculate percentages
-        const previousDayValue = totalCurrentAmount - dailyPnL;
-        const dailyPercent = previousDayValue > 0 ? (dailyPnL / previousDayValue) * 100 : 0;
-
-        const previousWeekValue = totalCurrentAmount - weeklyPnL;
-        const weeklyPercent = previousWeekValue > 0 ? (weeklyPnL / previousWeekValue) * 100 : 0;
-
-        const previousMonthValue = totalCurrentAmount - monthlyPnL;
-        const monthlyPercent = previousMonthValue > 0 ? (monthlyPnL / previousMonthValue) * 100 : 0;
-
-        const previousYearValue = totalCurrentAmount - yearlyPnL;
-        const yearlyPercent = previousYearValue > 0 ? (yearlyPnL / previousYearValue) * 100 : 0;
-
-        return {
-            dailyPercent,
-            weeklyPercent,
-            monthlyPercent,
-            yearlyPercent,
-        };
-    }, [enrichedData, totalCurrentAmount]);
-
-    // Financial-year-to-date return — holdings-based (same method as yearly P&L),
-    // NOT a portfolio-value-history diff. This makes it immune to fund infusions /
-    // withdrawals, which otherwise show up as fake "return" in a value comparison.
-    // Per stock, in priority order: (1) actual return since our entry for positions
-    // opened this FY, (2) exact 1-April uploaded price when available, (3) the
-    // screener window closest to the elapsed FY period as a fallback.
-    const ytdReturn = useMemo(() => {
-        if (enrichedData.length === 0 || totalCurrentAmount <= 0) return null;
-
+    const fyStartStr = useMemo(() => {
         const now = new Date();
-        const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-        const fyStart = new Date(fyStartYear, 3, 1); // Apr 1
-        const fyStartStr = `${fyStartYear}-04-01`;
-        const monthsElapsed = (now.getTime() - fyStart.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
+        const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+        return `${y}-04-01`;
+    }, []);
 
-        // Nearest fixed screener window to the FY-to-date span (fallback only).
-        const screenerYTD = (item: any): number | null => {
-            if (monthsElapsed <= 2) return item.return1M;
-            if (monthsElapsed <= 4.5) return item.return3M;
-            if (monthsElapsed <= 9) return item.return6M;
+    const periodStart = (p: PeriodKey): string | null => {
+        if (p === 'ALL') return null;
+        if (p === 'YTD') return fyStartStr;
+        const d = new Date();
+        if (p === '1W') d.setDate(d.getDate() - 7);
+        else d.setMonth(d.getMonth() - ({ '1M': 1, '3M': 3, '1Y': 12 } as const)[p]);
+        return d.toISOString().slice(0, 10);
+    };
+
+    const fyStartPriceOf = (nse: string | null | undefined, bse: string | null | undefined): number | null => {
+        const a = nse ? fyStartPrices[String(nse).toUpperCase()] : undefined;
+        const b = bse ? fyStartPrices[String(bse).toUpperCase()] : undefined;
+        return (a ?? b) ?? null;
+    };
+
+    // Return of the shares held at the window start, per stock.
+    const holdingReturnSince = (item: any, p: PeriodKey, start: string): number | null => {
+        const { entryDate, entryPrice, currentPrice } = item;
+        // Bought inside the window: actual return since our entry price.
+        if (entryDate && entryPrice && currentPrice && entryDate >= start) {
+            return ((currentPrice - entryPrice) / entryPrice) * 100;
+        }
+        if (p === 'YTD') {
+            const apr = fyStartPriceOf(item.nseCode, item.bseCode);
+            if (apr && apr > 0 && currentPrice) return ((currentPrice - apr) / apr) * 100;
+            // Fallback: the screener window closest to the elapsed FY.
+            const months = (Date.now() - new Date(start).getTime()) / (1000 * 60 * 60 * 24 * 30.44);
+            if (months <= 2) return item.return1M;
+            if (months <= 4.5) return item.return3M;
+            if (months <= 9) return item.return6M;
             return item.return1Y;
-        };
+        }
+        if (p === '1W') return item.return1W;
+        if (p === '1M') return item.return1M;
+        if (p === '3M') return item.return3M;
+        return item.return1Y ?? item.return6M ?? item.return3M ?? null; // 1Y
+    };
 
-        const fyStartPriceOf = (item: any): number | null => {
-            const nse = item.nseCode ? fyStartPrices[String(item.nseCode).toUpperCase()] : undefined;
-            const bse = item.bseCode ? fyStartPrices[String(item.bseCode).toUpperCase()] : undefined;
-            return (nse ?? bse) ?? null;
-        };
+    const computePeriod = (p: PeriodKey): PeriodResult | null => {
+        if (enrichedData.length === 0 || totalCurrentAmount <= 0) return null;
+        const start = periodStart(p);
+        const holdings: PeriodHolding[] = enrichedData.map(item => ({
+            code: item.nseCode || item.bseCode || '',
+            name: item.scripName,
+            value: item.calculatedAmount || 0,
+            qty: Number(item.quantity) || 0,
+            avgCost: item.averageBuyPrice ?? null,
+            currentPrice: item.currentPrice ?? null,
+            ret: p === 'ALL' ? (item.gainPercentage ?? null) : holdingReturnSince(item, p, start!),
+            boughtInWindow: !!start && !!item.entryDate && item.entryDate >= start,
+        }));
+        const buys: PeriodBuy[] = ledgerEntries.filter((e: any) => e.kind === 'buy');
+        const trims: PeriodTrim[] = exitData.trims.map((e: any) => ({ code: e.code, name: e.name, date: e.date, quantity: e.quantity, amount: e.amount, costBasis: e.costBasis }));
+        const exits: PeriodExit[] = exitData.exits
+            .filter((ex: any) => ex.exitDate && Number(ex.quantity) > 0 && Number(ex.exitPrice) > 0)
+            .map((ex: any) => ({
+                code: ex.ticker,
+                name: ex.companyName || ex.ticker,
+                qty: Number(ex.quantity),
+                exitPrice: Number(ex.exitPrice),
+                exitDate: ex.exitDate,
+                avgBuyPrice: ex.avgBuyPrice != null ? Number(ex.avgBuyPrice) : null,
+                entryDate: ex.entryDate ?? null,
+                entryPrice: ex.entryPrice != null ? Number(ex.entryPrice) : null,
+                startPrice: p === 'YTD'
+                    ? (ex.fyStartPrice ?? fyStartPrices[String(ex.ticker).toUpperCase()] ?? null)
+                    : p === 'ALL' ? null : (ex.windowPrices?.[p] ?? null),
+            }));
+        return periodReturn(start, holdings, buys, trims, exits);
+    };
 
-        const effectiveYTD = (item: any): number | null => {
-            const { entryDate, entryPrice, currentPrice } = item;
-            // 1) Positions opened this FY: actual return since our entry price.
-            if (entryDate && entryPrice && currentPrice && new Date(entryDate) >= fyStart) {
-                return ((currentPrice - entryPrice) / entryPrice) * 100;
-            }
-            // 2) Exact 1-April price when we have it.
-            const aprPrice = fyStartPriceOf(item);
-            if (aprPrice && aprPrice > 0 && currentPrice) {
-                return ((currentPrice - aprPrice) / aprPrice) * 100;
-            }
-            // 3) Fallback: nearest screener window.
-            return screenerYTD(item);
-        };
+    const periodResults = useMemo(() => {
+        const out = {} as Record<PeriodKey, PeriodResult | null>;
+        for (const p of ['1W', '1M', '3M', 'YTD', '1Y', 'ALL'] as PeriodKey[]) out[p] = computePeriod(p);
+        return out;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [enrichedData, totalCurrentAmount, fyStartPrices, exitData, ledgerEntries]);
 
-        // Unrealized leg — currently-held positions. ytdPnL_i = currentValue_i −
-        // startValue_i, so the running startValue below is the FY-start value of
-        // everything still held.
-        let ytdPnL = 0;
+    // Headline cards. Today stays a plain value-weighted 1D move.
+    const pnlMetrics = useMemo(() => {
+        let dailyPnL = 0;
         enrichedData.forEach(item => {
             const value = item.calculatedAmount || 0;
-            const ret = effectiveYTD(item);
-            if (ret !== null && ret !== undefined) {
-                ytdPnL += value * ret / (100 + ret);
-            }
+            if (item.return1D !== null) dailyPnL += value * item.return1D / (100 + item.return1D);
         });
-        let startValue = totalCurrentAmount - ytdPnL;
+        const previousDayValue = totalCurrentAmount - dailyPnL;
+        return {
+            dailyPercent: previousDayValue > 0 ? (dailyPnL / previousDayValue) * 100 : 0,
+            weeklyPercent: periodResults['1W']?.pct ?? 0,
+            monthlyPercent: periodResults['1M']?.pct ?? 0,
+            yearlyPercent: periodResults['1Y']?.pct ?? 0,
+        };
+    }, [enrichedData, totalCurrentAmount, periodResults]);
 
-        // Realized leg — positions sold during THIS FY. We treat each as if held
-        // from its FY-start value (Apr-1 price, or entry price if bought this FY,
-        // else cost) to its exit value, and add both the gain and that FY-start
-        // capital so the % ratio stays consistent with the unrealized leg.
-        realizedExits.forEach((ex: any) => {
-            if (!ex.exitDate || ex.exitDate < fyStartStr) return; // only this FY
-            const qty = Number(ex.quantity);
-            const exitPrice = Number(ex.exitPrice);
-            if (!qty || !exitPrice || isNaN(qty) || isNaN(exitPrice)) return;
-
-            // Prefer the stored Apr-1 price, else the live map (in case prices were
-            // uploaded after this exit was recorded).
-            const aprPrice = ex.fyStartPrice ?? (ex.ticker ? fyStartPrices[String(ex.ticker).toUpperCase()] : undefined);
-            let baseline: number | null = null;
-            if (ex.entryDate && ex.entryDate >= fyStartStr && ex.entryPrice) {
-                baseline = qty * Number(ex.entryPrice);        // opened this FY
-            } else if (aprPrice) {
-                baseline = qty * Number(aprPrice);             // exact Apr-1 price
-            } else if (ex.avgBuyPrice) {
-                baseline = qty * Number(ex.avgBuyPrice);       // fallback: cost
-            }
-            if (baseline === null || baseline <= 0) return;
-
-            ytdPnL += qty * exitPrice - baseline;
-            startValue += baseline;
-        });
-
-        const pct = startValue > 0 ? (ytdPnL / startValue) * 100 : 0;
-        return { pct, startValue, latestValue: totalCurrentAmount, startDate: fyStartStr };
-    }, [enrichedData, totalCurrentAmount, fyStartPrices, realizedExits]);
+    const ytdReturn = useMemo(() => {
+        const r = periodResults.YTD;
+        return r ? { pct: r.pct, startValue: r.startValue, latestValue: totalCurrentAmount, startDate: fyStartStr } : null;
+    }, [periodResults, totalCurrentAmount, fyStartStr]);
 
     // Count stocks excluding single-share holdings (quantity > 1)
     const stockCount = useMemo(() => {
@@ -1085,28 +1012,35 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
 
     // Portfolio Return Drivers
     const returnDrivers = useMemo(() => {
-        const dataWithContribution = enrichedData
-            .filter(item => item.calculatedAmount !== null && item.calculatedAmount > 0)
-            .map(item => {
-                const weightage = totalCurrentAmount > 0
-                    ? (item.calculatedAmount! / totalCurrentAmount) * 100
-                    : 0;
-                // Per-stock return for the selected period (1D/1M/3M/6M/1Y/All time)
-                const periodReturn = getDriverReturn(item);
-                const portfolioContribution = (periodReturn !== null && weightage > 0)
-                    ? (periodReturn * weightage) / (100 + periodReturn)
-                    : null;
-                return {
-                    name: item.scripName,
-                    code: item.nseCode || item.bseCode || '',
-                    portfolioContribution,
-                    weightage,
-                    ytdReturn: periodReturn,
-                    holdingValue: item.calculatedAmount || 0,
+        // 1D: value-weighted day move. Other periods: each stock's share of the
+        // period gain over the portfolio's start value (same as the cards), so
+        // the bars add up to the period return; exits and trims included.
+        let dataWithContribution: { name: string; code: string; portfolioContribution: number | null; isOthers: boolean }[];
+        if (driverPeriod === '1D') {
+            dataWithContribution = enrichedData
+                .filter(item => item.calculatedAmount !== null && item.calculatedAmount > 0 && item.return1D != null)
+                .map(item => {
+                    const weightage = totalCurrentAmount > 0 ? (item.calculatedAmount! / totalCurrentAmount) * 100 : 0;
+                    const r1d = item.return1D as number;
+                    return {
+                        name: item.scripName,
+                        code: item.nseCode || item.bseCode || '',
+                        portfolioContribution: weightage > 0 ? (r1d * weightage) / (100 + r1d) : null,
+                        isOthers: false,
+                    };
+                })
+                .filter(item => item.portfolioContribution !== null);
+        } else {
+            const res = periodResults[driverPeriod];
+            dataWithContribution = !res || res.startValue <= 0 ? [] : res.perStock
+                .filter(s => s.pnl !== 0)
+                .map(s => ({
+                    name: s.exited ? `${s.name} (exited)` : s.name,
+                    code: s.code,
+                    portfolioContribution: (s.pnl / res.startValue) * 100,
                     isOthers: false,
-                };
-            })
-            .filter(item => item.portfolioContribution !== null);
+                }));
+        }
 
         if (dataWithContribution.length === 0) {
             return null;
@@ -1178,7 +1112,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             maxAbsContribution,
             hasData: true,
         };
-    }, [enrichedData, totalCurrentAmount, driverPeriod]);
+    }, [enrichedData, totalCurrentAmount, driverPeriod, periodResults]);
 
     // Sector Performance - Top 5 Gainers and Losers
     const sectorPerformance = useMemo(() => {
@@ -1513,7 +1447,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                             )}
                         </h2>
                         <div className="period-toggle">
-                            {(['1D', '1M', '3M', '6M', '1Y', 'ALL'] as const).map(p => (
+                            {(['1D', '1M', '3M', 'YTD', '1Y', 'ALL'] as const).map(p => (
                                 <button
                                     key={p}
                                     className={`toggle-btn ${driverPeriod === p ? 'active' : ''}`}

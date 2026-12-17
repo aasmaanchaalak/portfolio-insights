@@ -141,6 +141,14 @@ export function FactsheetPage({ stocks, gridKeyData, portfolioHistory, isAnalyst
 
   const publicValue = useMemo(() => holdings.reduce((s, h) => s + h.value, 0), [holdings]);
 
+  // Time-weighted index from the ledger (daily holdings statements): buys and
+  // sells don't count as return. Before the ledger started, YTD uses the raw
+  // value snapshots.
+  const [ledgerTwr, setLedgerTwr] = useState<{ date: string; index: number }[]>([]);
+  useEffect(() => {
+    fetch('/api/ledger').then(r => (r.ok ? r.json() : null)).then(d => Array.isArray(d?.twr) && setLedgerTwr(d.twr)).catch(() => {});
+  }, []);
+
   // ---- Portfolio returns ----
   const returns = useMemo(() => {
     const monthly = pnlReturn(holdings, 'return1M');
@@ -160,8 +168,26 @@ export function FactsheetPage({ stocks, gridKeyData, portfolioHistory, isAnalyst
         ytd = ((latest.value - start.value) / start.value) * 100;
       }
     }
+    if (ledgerTwr.length >= 2) {
+      const now = new Date();
+      const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+      const fyStart = `${fyStartYear}-04-01`;
+      const last = ledgerTwr[ledgerTwr.length - 1].index;
+      const ledgerStart = ledgerTwr[0];
+      if (ledgerStart.date <= fyStart) {
+        const base = [...ledgerTwr].reverse().find(p => p.date <= fyStart) ?? ledgerStart;
+        ytd = base.index > 0 ? (last / base.index - 1) * 100 : ytd;
+      } else {
+        // FY start → ledger start from value snapshots, then time-weighted.
+        const sorted = [...portfolioHistory].sort((a, b) => a.date.localeCompare(b.date));
+        const from = sorted.find(h => h.date >= fyStart);
+        const to = [...sorted].reverse().find(h => h.date <= ledgerStart.date);
+        const pre = from && to && from.date <= to.date && from.value > 0 ? to.value / from.value : 1;
+        ytd = ledgerStart.index > 0 ? (pre * (last / ledgerStart.index) - 1) * 100 : ytd;
+      }
+    }
     return { monthly, quarterly, yearly, ytd };
-  }, [holdings, portfolioHistory]);
+  }, [holdings, portfolioHistory, ledgerTwr]);
 
   // ---- Sector exposure ----
   const sectors = useMemo(() => {
@@ -820,7 +846,7 @@ export function FactsheetPage({ stocks, gridKeyData, portfolioHistory, isAnalyst
         <div style={{ border: `1px solid ${LINE}`, background: '#faf9f5', padding: '9px 12px' }}>
           <div style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: NAVY, marginBottom: 4 }}>Valuation &amp; Methodology</div>
           <div style={{ fontSize: 8.5, lineHeight: 1.45, color: '#4a4f57' }}>
-            Public securities marked at last available close. Portfolio Monthly / Quarterly / Yearly are value-weighted trailing returns from holding-level data; YTD is measured from the start of the financial year using recorded portfolio snapshots. Benchmark is the {firm.benchmark.label} (price return); quarterly and YTD benchmark figures are not published by the source and are shown as “—”. Private valuations follow latest marks — funds at manager NAV, direct positions at last priced round; IRR is money-weighted across positions with a recorded investment date, MOIC/DPI/TVPI computed against paid-in capital with full exits treated as distributions. F&amp;O figures are entered manually and reported separately from cash-equity returns.
+            Public securities marked at last available close. Portfolio Monthly / Quarterly / Yearly are value-weighted trailing returns from holding-level data; YTD is measured from the start of the financial year, time-weighted from the transaction ledger once it exists (buys and sells are not counted as return), and from recorded portfolio value snapshots before that. Benchmark is the {firm.benchmark.label} (price return); quarterly and YTD benchmark figures are not published by the source and are shown as “—”. Private valuations follow latest marks — funds at manager NAV, direct positions at last priced round; IRR is money-weighted across positions with a recorded investment date, MOIC/DPI/TVPI computed against paid-in capital with full exits treated as distributions. F&amp;O figures are entered manually and reported separately from cash-equity returns.
           </div>
         </div>
 

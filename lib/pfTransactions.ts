@@ -408,6 +408,7 @@ export async function applyTransactions(txns: TxnInput[], manual: Record<string,
     by,
     entryHints: w.entryHints,
     exitHints: w.exitHints,
+    source: 'transactions',
   });
 
   // Record what was applied (or found already in holdings) so it never applies twice.
