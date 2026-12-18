@@ -5015,7 +5015,7 @@ function splitCompanySuffix(name: string): [string, string] {
 // Last-loaded app data, kept on the device so the app opens with numbers on
 // screen and refreshes in the background. Keyed per user; cleared on logout.
 const CACHE_PREFIX = 'pi-cache:v1:';
-type LivePricesState = { asOf: string; marketOpen: boolean; prices: Record<string, LiveQuote> };
+type LivePricesState = { asOf: string; marketOpen: boolean; settled?: boolean; prices: Record<string, LiveQuote> };
 interface CachedAppData {
     stocks: Stock[];
     gridKeyData: GridKeyData[];
@@ -5096,9 +5096,13 @@ const App: React.FC = () => {
     useEffect(() => {
         if (!user) return;
         let cancelled = false;
+        // Whether the prices shown include today's settled close; until they
+        // do, keep polling after 15:30 so the last intraday tick doesn't stick.
+        let haveClose = false;
         const apply = (d: any) => {
             if (cancelled || !d?.prices) return;
-            const next = { asOf: d.asOf, marketOpen: d.marketOpen, prices: d.prices };
+            haveClose = d.settled ?? !d.marketOpen;
+            const next = { asOf: d.asOf, marketOpen: d.marketOpen, settled: d.settled, prices: d.prices };
             setLivePrices(next);
             writeAppCache(user.email, { livePrices: next });
         };
@@ -5115,8 +5119,9 @@ const App: React.FC = () => {
                 .catch(() => {});
         };
         load();
-        const timer = setInterval(() => { if (isIndianMarketOpen()) load(); }, 10 * 60_000);
-        const onVisible = () => { if (!document.hidden && isIndianMarketOpen()) load(); };
+        const due = () => isIndianMarketOpen() || !haveClose;
+        const timer = setInterval(() => { if (due()) load(); }, 10 * 60_000);
+        const onVisible = () => { if (!document.hidden && due()) load(); };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
             cancelled = true;

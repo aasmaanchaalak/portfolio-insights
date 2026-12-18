@@ -13,7 +13,7 @@ import { fetchScreenerCompany } from './pipeline/screener';
 import { LiveQuote } from './marketHours';
 
 export type { LiveQuote };
-export { isIndianMarketOpen } from './marketHours';
+export { isIndianMarketOpen, isPriceSettled } from './marketHours';
 
 const YAHOO_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',

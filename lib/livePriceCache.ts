@@ -2,7 +2,7 @@
 // Used by /api/live-prices (the app) and /api/cron/alerts (notifications).
 
 import { getCache, setCache } from './queries';
-import { fetchHoldingQuote, isIndianMarketOpen, mapWithLimit, LiveQuote } from './livePrices';
+import { fetchHoldingQuote, isIndianMarketOpen, isPriceSettled, mapWithLimit, LiveQuote } from './livePrices';
 
 const CACHE_KEY = 'live-prices:v2';
 const FRESH_OPEN_MS = 9 * 60 * 1000;     // just under the app's 10-min poll
@@ -13,14 +13,19 @@ const BSE_SYMBOLS_KEY = 'live-prices:bse-symbols'; // BSE scrip code → scrip i
 export interface LivePricesPayload {
   asOf: string;
   marketOpen: boolean;
+  settled?: boolean;                 // taken after the day's close had settled (15:45 IST)
   prices: Record<string, LiveQuote>; // keyed by lower-cased NSE code or BSE code
 }
 
 export function isFresh(p: LivePricesPayload): boolean {
   const age = Date.now() - new Date(p.asOf).getTime();
-  // A snapshot taken during the session goes stale at the close, so the
-  // closing price replaces the last intraday one.
-  if (!isIndianMarketOpen()) return !p.marketOpen && age < FRESH_CLOSED_MS;
+  // A snapshot taken during the session, or in the first minutes after the
+  // close, goes stale once the close has settled, so the closing price
+  // replaces the last intraday one.
+  if (!isIndianMarketOpen()) {
+    const settled = p.settled ?? !p.marketOpen;
+    return isPriceSettled() ? settled && age < FRESH_CLOSED_MS : age < FRESH_OPEN_MS;
+  }
   return age < FRESH_OPEN_MS;
 }
 
@@ -36,7 +41,7 @@ async function fetchPrices(holdings: any[]): Promise<LivePricesPayload> {
     if (h.nseCode) prices[String(h.nseCode).toLowerCase()] = q;
     if (h.bseCode) prices[String(h.bseCode).toLowerCase()] = q;
   });
-  const payload: LivePricesPayload = { asOf: new Date().toISOString(), marketOpen: isIndianMarketOpen(), prices };
+  const payload: LivePricesPayload = { asOf: new Date().toISOString(), marketOpen: isIndianMarketOpen(), settled: isPriceSettled(), prices };
   await setCache(CACHE_KEY, payload, KEEP_SECONDS);
   return payload;
 }
