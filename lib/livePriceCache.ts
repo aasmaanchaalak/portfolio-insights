@@ -2,6 +2,7 @@
 // Used by /api/live-prices (the app) and /api/cron/alerts (notifications).
 
 import { getCache, setCache } from './queries';
+import { adjustQuotes, actionsExToday } from './corporateActions';
 import { fetchHoldingQuote, isIndianMarketOpen, isPriceSettled, mapWithLimit, LiveQuote } from './livePrices';
 
 const CACHE_KEY = 'live-prices:v2';
@@ -41,6 +42,8 @@ async function fetchPrices(holdings: any[]): Promise<LivePricesPayload> {
     if (h.nseCode) prices[String(h.nseCode).toLowerCase()] = q;
     if (h.bseCode) prices[String(h.bseCode).toLowerCase()] = q;
   });
+  // Bonus / split going ex today: previous close in the new share count.
+  try { adjustQuotes(prices, await actionsExToday()); } catch { /* table may not exist yet */ }
   const payload: LivePricesPayload = { asOf: new Date().toISOString(), marketOpen: isIndianMarketOpen(), settled: isPriceSettled(), prices };
   await setCache(CACHE_KEY, payload, KEEP_SECONDS);
   return payload;

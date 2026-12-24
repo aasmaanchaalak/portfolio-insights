@@ -23,6 +23,7 @@ import { query, queryOne } from './db';
 import { getGridKeyData, getPortfolioData, getPrivateInvestments, getCache, setCache } from './queries';
 import { getAccountHoldings } from './accounts';
 import { saveHoldingsSnapshot, AccountRowInput, DatePriceHints, SnapshotResult } from './pfSnapshot';
+import { actionCodesNear } from './corporateActions';
 
 export interface TxnInput {
   portfolio: string;      // account name as in the PF export ('' when unknown)
@@ -222,6 +223,9 @@ async function work(txns: TxnInput[], manual: Record<string, string>): Promise<W
   await ensureTable();
   const base = await loadBase();
   const { resolve, manualRefs, saved } = await buildResolver(base, manual);
+  // Bonus rows of a stock whose bonus / split is recorded under Corporate
+  // actions are already in the holdings (applied when it was recorded).
+  const actions = await actionCodesNear();
 
   const fps = fingerprints(txns);
   // Day (IST) of the last full PF upload.
@@ -292,6 +296,7 @@ async function work(txns: TxnInput[], manual: Record<string, string>): Promise<W
 
   // Pass 3: apply in date order.
   for (const it of items) {
+    if (it.kind === 'bonus' && actions.near(it.ref.code, it.t.date)) it.skip = true;
     const { t, fp, ref, kind, key: k, portfolio } = it;
     let pos = positions.get(k);
     if (!pos) {

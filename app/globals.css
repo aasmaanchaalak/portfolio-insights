@@ -5824,3 +5824,7 @@ a:hover {
 .map-loc-actions { display: flex; gap: 0.25rem; flex-shrink: 0; }
 .map-loc-actions .danger { color: var(--negative); border-color: var(--negative); }
 .map-add-more { align-self: flex-start; }
+.ca-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+.ca-form select, .ca-form input { padding: 0.3rem 0.45rem; font-size: 0.85rem; border: 1px solid var(--border-color); border-radius: 5px; }
+.ca-ratio { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--secondary-text-color); }
+.ca-ratio input:not([type=date]) { width: 4rem; }

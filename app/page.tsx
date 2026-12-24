@@ -36,6 +36,7 @@ import { groupByCode, holdingReturn, LedgerTxn } from '../lib/ledgerReturns';
 import { LedgerTable } from './components/LedgerTable';
 import { ExitsView } from './components/ExitsView';
 import { MapView } from './components/MapView';
+import { CorporateActions } from './components/CorporateActions';
 
 type SortKey = keyof Stock;
 type SortDirection = 'ascending' | 'descending';
@@ -932,6 +933,7 @@ const GridKeyPage: React.FC<{
             </div>
             )}
 
+            <CorporateActions />
             <LedgerTable key={status} />
         </div>
     );

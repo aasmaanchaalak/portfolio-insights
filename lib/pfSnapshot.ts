@@ -25,6 +25,7 @@ import { getOpsSettings } from './firmSettings';
 import { saveAccountHoldings } from './accounts';
 import { recordLedger, LedgerHolding } from './ledger';
 import { getCachedPrices } from './livePriceCache';
+import { adjustStatement } from './corporateActions';
 
 export interface AccountRowInput {
   portfolio: string;
@@ -55,6 +56,14 @@ export interface SnapshotResult {
 
 export async function saveHoldingsSnapshot(input: SnapshotInput): Promise<SnapshotResult> {
   const { data: gridKeyData, privateInvestments, accountRows, by, entryHints = {}, exitHints = {} } = input;
+  // Bonus / split gone ex but not yet credited by the broker: scale rows still
+  // at the pre-ex quantity (lib/corporateActions.ts).
+  try {
+    const n = await adjustStatement(gridKeyData, Array.isArray(accountRows) ? accountRows : null);
+    if (n) console.log(`Adjusted ${n} holding row(s) for a bonus / split`);
+  } catch (e) {
+    console.error('Error applying corporate actions:', e);
+  }
   const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
   // Get existing GridKey data to detect new stocks
