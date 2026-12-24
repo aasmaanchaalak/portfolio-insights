@@ -5783,11 +5783,22 @@ a:hover {
 .map-svg:active { cursor: grabbing; }
 .map-svg.picking { cursor: crosshair; }
 .map-states path { fill: #eef2f7; stroke: #94a3b8; }
+.map-states path { cursor: zoom-in; }
+.map-svg.picking .map-states path { cursor: crosshair; }
 .map-states path:hover { fill: #e2e8f0; }
 .map-picking { position: absolute; top: 2.6rem; left: 50%; transform: translateX(-50%); background: #fef3c7; color: #78350f; border: 1px solid #f59e0b; padding: 0.3rem 0.7rem; border-radius: 6px; font-size: 0.8rem; z-index: 2; }
 .map-picking button { margin-left: 0.4rem; font-size: 0.75rem; }
-.map-tooltip { position: absolute; pointer-events: none; background: #0f172a; color: #f8fafc; padding: 0.45rem 0.6rem; border-radius: 6px; font-size: 0.78rem; max-width: 280px; z-index: 3; display: flex; flex-direction: column; gap: 0.3rem; box-shadow: 0 4px 14px rgba(0,0,0,0.2); }
-.map-tooltip-sub { color: #cbd5e1; font-size: 0.72rem; }
+.map-tooltip { position: absolute; pointer-events: none; background: #0f172a; color: #f8fafc; padding: 0.45rem 0.6rem; border-radius: 6px; font-size: 0.78rem; width: max-content; max-width: 320px; max-height: calc(100% - 16px); z-index: 3; display: flex; flex-direction: column; gap: 0.35rem; box-shadow: 0 4px 14px rgba(0,0,0,0.2); }
+.map-tooltip.pinned { pointer-events: auto; }
+.map-tooltip-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-weight: 600; color: #e2e8f0; border-bottom: 1px solid #334155; padding-bottom: 0.3rem; }
+.map-tooltip-head button { background: transparent; border: none; color: #cbd5e1; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 0.1rem; }
+.map-tooltip-list { display: flex; flex-direction: column; gap: 0.2rem; overflow-y: auto; min-height: 0; }
+.map-tooltip-row { display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
+.map-tooltip.pinned .map-tooltip-row { cursor: pointer; border-radius: 4px; padding: 0.1rem 0.2rem; }
+.map-tooltip.pinned .map-tooltip-row:hover { background: #1e293b; }
+.map-tooltip-row i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; align-self: center; }
+.map-tooltip-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.map-tooltip-sub { color: #cbd5e1; font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 0.9rem; font-size: 0.75rem; color: var(--secondary-text-color); padding: 0.25rem 0.25rem 0; }
 .map-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
 .map-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }

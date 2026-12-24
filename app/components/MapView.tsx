@@ -7,7 +7,7 @@
 // public/maps/india-cities.json (GeoNames, towns of 5,000+), or a point can be
 // picked on the map.
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 type Segment = 'public' | 'private';
 type Kind = 'hq' | 'plant' | 'office' | 'rnd' | 'warehouse';
@@ -45,7 +45,13 @@ export function MapView() {
   const [kindOn, setKindOn] = useState<Set<Kind>>(new Set(KINDS));
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const [hover, setHover] = useState<{ x: number; y: number; items: Loc[] } | null>(null);
+  // Pin popover: follows hover; a click on a pin with several locations keeps it open (scrollable).
+  const [pop, setPop] = useState<{ x: number; y: number; items: Loc[]; pinned: boolean } | null>(null);
+  const [popPos, setPopPos] = useState<{ left: number; top: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const lastMoved = useRef(false);
+  const anim = useRef<number | null>(null);
   const [form, setForm] = useState<typeof EMPTY_FORM | null>(null);
   const [cityQuery, setCityQuery] = useState('');
   const [picking, setPicking] = useState(false);
@@ -135,14 +141,39 @@ export function MapView() {
   };
 
   // ---- zoom / pan ----
+  const stopAnim = () => { if (anim.current) { cancelAnimationFrame(anim.current); anim.current = null; } };
   const zoom = (factor: number, cx?: number, cy?: number) => {
     if (!vb || !geo) return;
+    stopAnim();
     const [x, y, w, h] = vb;
     const nw = Math.min(geo.width, Math.max(geo.width / 12, w * factor));
     const nh = nw * (geo.height / geo.width);
     const px = cx ?? x + w / 2, py = cy ?? y + h / 2;
     setVb([px - (px - x) * (nw / w), py - (py - y) * (nh / h), nw, nh]);
   };
+  // Smoothly move the view box to `target`.
+  const animateTo = (target: [number, number, number, number]) => {
+    if (!vb) return;
+    stopAnim();
+    const from = vb, t0 = performance.now(), dur = 350;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      setVb(from.map((v, i) => v + (target[i] - v) * e) as [number, number, number, number]);
+      anim.current = k < 1 ? requestAnimationFrame(step) : null;
+    };
+    anim.current = requestAnimationFrame(step);
+  };
+  // Click a state: zoom to fit it (keeps the map's aspect ratio, with some margin).
+  const zoomToState = (e: React.MouseEvent<SVGPathElement>) => {
+    if (lastMoved.current || picking || !geo) return;
+    setPop(null);
+    const b = e.currentTarget.getBBox();
+    const aspect = geo.height / geo.width;
+    const w = Math.min(geo.width, Math.max(geo.width / 12, Math.max(b.width, b.height / aspect) * 1.25));
+    const h = w * aspect;
+    animateTo([b.x + b.width / 2 - w / 2, b.y + b.height / 2 - h / 2, w, h]);
+  };
+
   // Wheel zooms the map (a native, non-passive listener so the page doesn't scroll too).
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
   wheelRef.current = (e: WheelEvent) => {
@@ -158,7 +189,7 @@ export function MapView() {
     svg.addEventListener('wheel', fn, { passive: false });
     return () => svg.removeEventListener('wheel', fn);
   }, [hasMap]);
-  const onMouseDown = (e: React.MouseEvent) => { if (vb) drag.current = { x: e.clientX, y: e.clientY, vb, moved: false }; };
+  const onMouseDown = (e: React.MouseEvent) => { if (vb) { stopAnim(); drag.current = { x: e.clientX, y: e.clientY, vb, moved: false }; } };
   const onMouseMove = (e: React.MouseEvent) => {
     const d = drag.current;
     if (!d || !svgRef.current) return;
@@ -170,6 +201,7 @@ export function MapView() {
   const onMouseUp = (e: React.MouseEvent) => {
     const d = drag.current;
     drag.current = null;
+    lastMoved.current = !!d?.moved;
     if (d?.moved || !picking || !form) return;
     const p = svgPoint(e);
     if (!p) return;
@@ -220,6 +252,19 @@ export function MapView() {
     if (!r.ok) setError('Failed to delete'); else load();
   };
 
+  // Keep the popover inside the map: below-right of the cursor, flipped up / left near the edges.
+  useLayoutEffect(() => {
+    if (!pop) { setPopPos(null); return; }
+    const el = popRef.current, wrap = wrapRef.current;
+    if (!el || !wrap) return;
+    const W = wrap.clientWidth, H = wrap.clientHeight, w = el.offsetWidth, h = el.offsetHeight, m = 8;
+    let left = pop.x + 12, top = pop.y + 12;
+    if (left + w > W - m) left = Math.max(m, pop.x - w - 12);
+    if (top + h > H - m) top = pop.y - h - 12;
+    top = Math.max(m, Math.min(top, H - h - m));
+    setPopPos({ left, top });
+  }, [pop]);
+
   if (error && !geo) return <div className="ledger-meta">{error}</div>;
   if (!geo || !vb) return <div className="ledger-meta">Loading map…</div>;
 
@@ -228,13 +273,13 @@ export function MapView() {
 
   return (
     <div className="map-view">
-      <div className="map-canvas-wrap">
+      <div className="map-canvas-wrap" ref={wrapRef}>
         <div className="map-toolbar">
           <span className="ledger-meta">{visible.length} location{visible.length === 1 ? '' : 's'} · {counts.companies} compan{counts.companies === 1 ? 'y' : 'ies'} · {counts.states} state{counts.states === 1 ? '' : 's'}</span>
           <div className="map-zoom">
             <button type="button" onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">+</button>
             <button type="button" onClick={() => zoom(1.5)} aria-label="Zoom out">−</button>
-            <button type="button" onClick={() => setVb([0, 0, geo.width, geo.height])}>Reset</button>
+            <button type="button" onClick={() => { setPop(null); animateTo([0, 0, geo.width, geo.height]); }}>Reset</button>
           </div>
         </div>
         {picking && <div className="map-picking">Click on the map to place the location. <button type="button" onClick={() => setPicking(false)}>Cancel</button></div>}
@@ -245,10 +290,10 @@ export function MapView() {
           onMouseDown={onMouseDown}
           onMouseMove={onMouseMove}
           onMouseUp={onMouseUp}
-          onMouseLeave={() => { drag.current = null; setHover(null); }}
+          onMouseLeave={() => { drag.current = null; setPop(p => (p?.pinned ? p : null)); }}
         >
           <g className="map-states">
-            {geo.states.map(s => <path key={s.name} d={s.d} strokeWidth={0.8 * zf}><title>{s.name}</title></path>)}
+            {geo.states.map(s => <path key={s.name} d={s.d} strokeWidth={0.8 * zf} onClick={zoomToState}><title>{s.name} — click to zoom</title></path>)}
           </g>
           <g>
             {groups.map(items => {
@@ -257,13 +302,18 @@ export function MapView() {
               const segs = new Set(items.map(l => l.segment));
               const fill = segs.size === 1 ? SEG_COLOR[items[0].segment] : '#475569';
               const r = 7 * zf;
-              const onEnter = (e: React.MouseEvent) => {
-                const box = svgRef.current!.getBoundingClientRect();
-                setHover({ x: e.clientX - box.left, y: e.clientY - box.top, items });
+              const at = (e: React.MouseEvent) => {
+                const box = wrapRef.current!.getBoundingClientRect();
+                return { x: e.clientX - box.left, y: e.clientY - box.top };
               };
+              const onEnter = (e: React.MouseEvent) => setPop(p => (p?.pinned ? p : { ...at(e), items, pinned: false }));
               return (
-                <g key={`${items[0].lat},${items[0].lng}`} opacity={dim ? 0.25 : 1} onMouseEnter={onEnter} onMouseLeave={() => setHover(null)}
-                  onClick={() => { if (!picking && items.length === 1) setSelected(items[0].company === selected ? null : items[0].company); }}
+                <g key={`${items[0].lat},${items[0].lng}`} opacity={dim ? 0.25 : 1} onMouseEnter={onEnter} onMouseLeave={() => setPop(p => (p?.pinned ? p : null))}
+                  onClick={e => {
+                    if (picking || lastMoved.current) return;
+                    if (items.length === 1) setSelected(items[0].company === selected ? null : items[0].company);
+                    else setPop({ ...at(e), items, pinned: true });
+                  }}
                   style={{ cursor: picking ? 'crosshair' : 'pointer' }}>
                   {items.length > 1 ? (
                     <>
@@ -284,16 +334,34 @@ export function MapView() {
             })()}
           </g>
         </svg>
-        {hover && (
-          <div className="map-tooltip" style={{ left: hover.x + 12, top: hover.y + 12 }}>
-            {hover.items.map(l => (
-              <div key={l.id}>
-                <b>{l.company}</b> · {KIND_LABEL[l.kind]}{l.label ? ` (${l.label})` : ''}
-                <div className="map-tooltip-sub">{[l.city, l.state].filter(Boolean).join(', ')} · {SEG_LABEL[l.segment]}</div>
+        {pop && (() => {
+          const first = pop.items[0];
+          const place = [first.city, first.state].filter(Boolean).join(', ') || `${first.lat.toFixed(2)}, ${first.lng.toFixed(2)}`;
+          const HOVER_MAX = 12;
+          const shown = pop.pinned ? pop.items : pop.items.slice(0, HOVER_MAX);
+          const sorted = [...shown].sort((a, b) => a.company.localeCompare(b.company) || a.kind.localeCompare(b.kind));
+          return (
+            <div ref={popRef} className={`map-tooltip ${pop.pinned ? 'pinned' : ''}`}
+              style={{ left: popPos?.left ?? pop.x + 12, top: popPos?.top ?? pop.y + 12, visibility: popPos ? 'visible' : 'hidden' }}>
+              <div className="map-tooltip-head">
+                <span>{place} · {pop.items.length} location{pop.items.length === 1 ? '' : 's'}</span>
+                {pop.pinned && <button type="button" onClick={() => setPop(null)} aria-label="Close">×</button>}
               </div>
-            ))}
-          </div>
-        )}
+              <div className="map-tooltip-list">
+                {sorted.map(l => (
+                  <div key={l.id} className="map-tooltip-row"
+                    onClick={pop.pinned ? () => { setSelected(l.company); setPop(null); } : undefined}>
+                    <i style={{ background: SEG_COLOR[l.segment] }} />
+                    <b>{l.company}</b>
+                    <span className="map-tooltip-sub">{KIND_LABEL[l.kind]}{l.label ? ` · ${l.label}` : ''}</span>
+                  </div>
+                ))}
+              </div>
+              {!pop.pinned && pop.items.length > HOVER_MAX && <div className="map-tooltip-sub">+{pop.items.length - HOVER_MAX} more · click the pin to see all</div>}
+              {!pop.pinned && pop.items.length > 1 && pop.items.length <= HOVER_MAX && <div className="map-tooltip-sub">Click the pin to keep this open</div>}
+            </div>
+          );
+        })()}
         <div className="map-legend">
           {SEGMENTS.map(s => <span key={s}><i style={{ background: SEG_COLOR[s] }} />{SEG_LABEL[s]}</span>)}
           <span><i className="sq" />HQ</span>
