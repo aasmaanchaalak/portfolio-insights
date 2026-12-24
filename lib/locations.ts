@@ -56,6 +56,12 @@ export async function listLocations(): Promise<CompanyLocation[]> {
   return (await query<any>(`SELECT * FROM company_locations ORDER BY company, kind, city`)).map(map);
 }
 
+export async function getLocation(id: number): Promise<CompanyLocation | null> {
+  await ensureTable();
+  const row = await queryOne<any>(`SELECT * FROM company_locations WHERE id = $1`, [id]);
+  return row ? map(row) : null;
+}
+
 export type LocationInput = Omit<CompanyLocation, 'id' | 'updatedBy' | 'updatedAt'>;
 
 /** Validates and normalises a location from a request body; returns an error message when invalid. */

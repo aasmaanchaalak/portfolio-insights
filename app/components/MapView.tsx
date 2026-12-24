@@ -8,6 +8,7 @@
 // picked on the map.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CITY_ALIASES as ALIASES } from '../../lib/cityAliases';
 
 type Segment = 'public' | 'private';
 type Kind = 'hq' | 'plant' | 'office' | 'rnd' | 'warehouse';
@@ -23,15 +24,6 @@ const SEG_COLOR: Record<Segment, string> = { public: '#2563eb', private: '#d9770
 const KIND_LABEL: Record<Kind, string> = { hq: 'HQ', plant: 'Plant', office: 'Office', rnd: 'R&D', warehouse: 'Warehouse' };
 const SEGMENTS: Segment[] = ['public', 'private'];
 const KINDS: Kind[] = ['hq', 'plant', 'office', 'rnd', 'warehouse'];
-
-// Old / common names → the name in the city list.
-const ALIASES: Record<string, string> = {
-  bangalore: 'Bengaluru', mysore: 'Mysuru', bombay: 'Mumbai', madras: 'Chennai', calcutta: 'Kolkata',
-  gurgaon: 'Gurugram', poona: 'Pune', baroda: 'Vadodara', trivandrum: 'Thiruvananthapuram', cochin: 'Kochi',
-  vizag: 'Visakhapatnam', mangalore: 'Mangaluru', belgaum: 'Belagavi', hubli: 'Hubballi', gulbarga: 'Kalaburagi',
-  pondicherry: 'Puducherry', allahabad: 'Prayagraj', benares: 'Varanasi', banaras: 'Varanasi', shimoga: 'Shivamogga',
-  tumkur: 'Tumakuru', bellary: 'Ballari', calicut: 'Kozhikode', trichy: 'Tiruchirappalli', vellore: 'Vellore',
-};
 
 const EMPTY_FORM = { id: null as number | null, company: '', segment: 'public' as Segment, code: '', kind: 'hq' as Kind, label: '', city: '', state: '', lat: null as number | null, lng: null as number | null };
 

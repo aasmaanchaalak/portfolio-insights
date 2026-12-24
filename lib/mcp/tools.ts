@@ -15,6 +15,7 @@ import { McpUser } from './oauth';
 import { applyModelUpdates, defaultGrid, formatModel, ModelUpdate } from './model';
 import { addAttachment, listAttachments, AttachmentInfo } from './attachments';
 import { ToolError } from './errors';
+import { MAP_TOOLS } from './map';
 
 type Args = Record<string, any>;
 
@@ -960,6 +961,8 @@ export const TOOLS: ToolDef[] = [
       return `Updated guidance [${g.id}] ${g.ticker} ${g.metric}: guided ${g.guidedValue ?? '—'}${g.guidedUnit ? ` ${g.guidedUnit}` : ''}, current ${g.currentValue ?? '—'}${g.timeframe ? ` (${g.timeframe})` : ''}.`;
     },
   },
+  // ---- Analysis → Map ----
+  ...MAP_TOOLS,
 ];
 
 function attachmentSource(args: Args) {
