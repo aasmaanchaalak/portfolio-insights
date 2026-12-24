@@ -35,6 +35,7 @@ import { RATIO_DEFS, RATIO_KEYS, RATIO_ALIAS_MAP, normalizeHeader } from '../lib
 import { groupByCode, holdingReturn, LedgerTxn } from '../lib/ledgerReturns';
 import { LedgerTable } from './components/LedgerTable';
 import { ExitsView } from './components/ExitsView';
+import { MapView } from './components/MapView';
 
 type SortKey = keyof Stock;
 type SortDirection = 'ascending' | 'descending';
@@ -2940,7 +2941,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
 
 
 const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAnalyst?: boolean }> = ({ gridKeyData, stocks, isAnalyst = false }) => {
-    const [selectedChart, setSelectedChart] = useState<'allocation' | 'performance' | 'growth' | 'sectors' | 'rotation' | 'value' | 'quality' | 'events' | 'themes' | 'deals' | 'factsheet' | 'ledger' | 'exits'>('allocation');
+    const [selectedChart, setSelectedChart] = useState<'allocation' | 'performance' | 'growth' | 'sectors' | 'rotation' | 'value' | 'quality' | 'events' | 'themes' | 'deals' | 'factsheet' | 'ledger' | 'exits' | 'map'>('allocation');
     const [portfolioHistory, setPortfolioHistory] = useState<{date: string; value: number; timestamp: number}[]>([]);
     const [metricsHistory, setMetricsHistory] = useState<({ date: string } & PortfolioMetricsSnapshot)[]>([]);
 
@@ -4681,6 +4682,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 {!isAnalyst && <button className={selectedChart === 'factsheet' ? 'active' : ''} onClick={() => setSelectedChart('factsheet')}>Factsheet</button>}
                 {!isAnalyst && <button className={selectedChart === 'ledger' ? 'active' : ''} onClick={() => setSelectedChart('ledger')}>Ledger</button>}
                 {!isAnalyst && <button className={selectedChart === 'exits' ? 'active' : ''} onClick={() => setSelectedChart('exits')}>Exits</button>}
+                {!isAnalyst && <button className={selectedChart === 'map' ? 'active' : ''} onClick={() => setSelectedChart('map')}>Map</button>}
             </div>
 
             <div className="charts-container">
@@ -4696,6 +4698,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 {selectedChart === 'deals' && <BulkDealsChart />}
                 {selectedChart === 'ledger' && !isAnalyst && <LedgerTable />}
                 {selectedChart === 'exits' && !isAnalyst && <ExitsView />}
+                {selectedChart === 'map' && !isAnalyst && <MapView />}
                 {selectedChart === 'factsheet' && <FactsheetPage stocks={stocks} gridKeyData={gridKeyData} portfolioHistory={portfolioHistory} isAnalyst={isAnalyst} />}
             </div>
         </div>

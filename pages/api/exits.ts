@@ -7,7 +7,8 @@ import { mapWithLimit } from '../../lib/livePrices';
 
 // GET: realised exits (stocks sold out) with each one's price at the start of
 // the 1W/1M/3M/6M/1Y windows (for period returns), plus partial sells from the
-// ledger. Quantities and prices: hidden from analysts.
+// ledger. ?codes=NSE,BSE limits it to one stock. Quantities and prices:
+// hidden from analysts.
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
@@ -16,6 +17,16 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (authUser(req).role === 'analyst') return res.status(200).json({ exits: [], trims: [] });
   try {
     const [exits, ledger] = await Promise.all([getRealizedExits(), getLedgerEntries()]);
+
+    // ?codes=NSE,BSE → one stock's sales only, no window prices (stock drawer).
+    if (typeof req.query.codes === 'string' && req.query.codes.trim()) {
+      const codes = new Set(req.query.codes.split(',').map(c => c.trim().toUpperCase()).filter(Boolean));
+      return res.status(200).json({
+        exits: exits.filter(e => codes.has(String(e.ticker).toUpperCase())),
+        trims: ledger.filter(e => e.kind === 'sell' && !e.fullExit
+          && [e.code, e.nseCode, e.bseCode].some(c => c && codes.has(String(c).toUpperCase()))),
+      });
+    }
     // Window prices only matter for exits within the last year.
     const yearAgo = new Date(Date.now() - 366 * 24 * 3600e3).toISOString().slice(0, 10);
     const recent = [...new Set(exits.filter(e => e.exitDate && e.exitDate >= yearAgo).map(e => e.ticker))];

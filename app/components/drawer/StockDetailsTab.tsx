@@ -46,6 +46,91 @@ interface Section {
   rows: Row[];
 }
 
+interface Sale { key: string; date: string; kind: 'Exit' | 'Partial sell'; account: string; qty: number; price: number | null; cost: number | null; proceeds: number | null; pnl: number | null; estimated: boolean }
+
+const fmtAmt = (v: number | null) => (v == null ? '—' : (v < 0 ? '−₹' : '₹') + Math.abs(Math.round(v)).toLocaleString('en-IN'));
+const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Realised P&L on this stock: full exits plus partial sells from the ledger. Hidden from analysts. */
+function RealisedSection({ codes, unrealised }: { codes: string[]; unrealised: number | null }) {
+  const [sales, setSales] = React.useState<Sale[] | null>(null);
+  const key = codes.join(',');
+  React.useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    fetch(`/api/exits?codes=${encodeURIComponent(key)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled || !d) return;
+        const out: Sale[] = [];
+        for (const e of d.exits || []) {
+          if (!e.quantity || !e.exitDate) continue;
+          const cost = e.avgBuyPrice != null ? e.quantity * e.avgBuyPrice : null;
+          const proceeds = e.exitPrice != null ? e.quantity * e.exitPrice : null;
+          out.push({ key: `x${e.id}`, date: e.exitDate, kind: 'Exit', account: '', qty: e.quantity, price: e.exitPrice, cost, proceeds,
+            pnl: cost != null && proceeds != null ? proceeds - cost : null, estimated: false });
+        }
+        for (const t of d.trims || []) {
+          out.push({ key: `t${t.id}`, date: t.date, kind: 'Partial sell', account: t.portfolio || '', qty: t.quantity, price: t.price,
+            cost: t.costBasis, proceeds: t.amount, pnl: t.costBasis != null ? t.amount - t.costBasis : null,
+            estimated: t.priceSource === 'close' || t.priceSource === 'cost' });
+        }
+        setSales(out.sort((a, b) => b.date.localeCompare(a.date)));
+      })
+      .catch(() => { if (!cancelled) setSales([]); });
+    return () => { cancelled = true; };
+  }, [key]);
+
+  if (!sales) return null;
+  let pnl = 0, cost = 0, proceeds = 0, qty = 0;
+  for (const s of sales) {
+    qty += s.qty;
+    if (s.pnl != null && s.cost != null && s.proceeds != null) { pnl += s.pnl; cost += s.cost; proceeds += s.proceeds; }
+  }
+  const rows: Row[] = sales.length === 0
+    ? [{ label: 'Realised P&L', value: 'No sales recorded' }]
+    : [
+      { label: 'Realised P&L', value: fmtAmt(pnl), color: color(pnl) },
+      { label: 'Return on Shares Sold', value: cost > 0 ? pct((pnl / cost) * 100) : 'N/A', color: cost > 0 ? color(pnl) : undefined },
+      { label: 'Shares Sold', value: fmt(qty, '', ' shares', 0) },
+      { label: 'Sale Proceeds', value: fmtAmt(proceeds) },
+      ...(unrealised != null ? [{ label: 'Total P&L (realised + unrealised)', value: fmtAmt(pnl + unrealised), color: color(pnl + unrealised) }] : []),
+    ];
+  return (
+    <div className="stock-details-section">
+      <div className="stock-details-section-title">Realised</div>
+      <div className="stock-details-grid">
+        {rows.map(row => (
+          <div key={row.label} className="stock-details-row">
+            <span className="stock-details-label">{row.label}</span>
+            <span className="stock-details-value" style={row.color ? { color: row.color } : undefined}>{row.value}</span>
+          </div>
+        ))}
+      </div>
+      {sales.length > 0 && (
+        <div className="txn-table-wrap" style={{ marginTop: '0.6rem', maxHeight: 260 }}>
+          <table className="txn-table">
+            <thead>
+              <tr><th>Sold</th><th>Type</th><th className="r">Qty</th><th className="r">Price</th><th className="r">P&amp;L</th></tr>
+            </thead>
+            <tbody>
+              {sales.map(s => (
+                <tr key={s.key}>
+                  <td>{fmtDay(s.date)}</td>
+                  <td>{s.kind}{s.account ? <span className="txn-code">{s.account}</span> : null}</td>
+                  <td className="r">{fmt(s.qty, '', '', 2)}</td>
+                  <td className="r">{fmt(s.price, '₹')}{s.estimated && <span className="ledger-est" title="Sale price not in the statement: the stock's last price at upload">est.</span>}</td>
+                  <td className="r" style={{ color: color(s.pnl) }}>{fmtAmt(s.pnl)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StockDetailsTab({ stockCode, stockName, holding, forwardIrrLabels = [], isAnalyst }: StockDetailsTabProps) {
   const [fetched, setFetched] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(!holding);
@@ -145,6 +230,8 @@ export function StockDetailsTab({ stockCode, stockName, holding, forwardIrrLabel
     },
   ];
 
+  const saleCodes = [...new Set([stockCode, data.nseCode, data.bseCode].filter(Boolean).map((c: any) => String(c).toUpperCase()))] as string[];
+
   return (
     <div className="stock-details-tab">
       {sections.map(section => {
@@ -165,7 +252,9 @@ export function StockDetailsTab({ stockCode, stockName, holding, forwardIrrLabel
             </div>
           </div>
         );
-      })}
+      }).flatMap((el, i) => (i === 0 && !isAnalyst
+        ? [el, <RealisedSection key="realised" codes={saleCodes} unrealised={holding && typeof data.absoluteGain === 'number' ? data.absoluteGain : null} />]
+        : [el]))}
     </div>
   );
 }
