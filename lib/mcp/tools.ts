@@ -19,7 +19,7 @@ import { MAP_TOOLS } from './map';
 
 type Args = Record<string, any>;
 
-interface ToolDef {
+export interface ToolDef {
   name: string;
   title: string;
   description: string;

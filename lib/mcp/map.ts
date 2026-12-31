@@ -11,6 +11,7 @@ import {
 } from '../locations';
 import { McpUser } from './oauth';
 import { ToolError } from './errors';
+import type { ToolDef } from './tools';
 
 type Args = Record<string, any>;
 type City = [string, string, number, number]; // name, state, lat, lng
@@ -75,7 +76,7 @@ const placeProps = {
   lng: { type: 'number', description: 'Longitude (with lat)' },
 };
 
-export const MAP_TOOLS = [
+export const MAP_TOOLS: ToolDef[] = [
   {
     name: 'list_map_locations',
     title: 'List map locations',
