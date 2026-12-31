@@ -3346,6 +3346,70 @@ a:hover {
   height: auto;
 }
 
+/* Quality Trends: current distribution */
+.metric-dist {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.metric-dist-row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 80px;
+  gap: 1rem;
+  align-items: start;
+  font-size: 0.875rem;
+}
+
+.metric-dist-label,
+.metric-dist-value {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-dist-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-dist-label span,
+.metric-dist-value span,
+.metric-dist-names {
+  font-size: 0.75rem;
+  color: var(--secondary-text-color);
+}
+
+.metric-dist-track {
+  height: 18px;
+  background: var(--surface-color);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.metric-dist-fill {
+  height: 100%;
+  background: var(--accent-bar);
+}
+
+.metric-dist-fill.missing {
+  background: var(--null);
+}
+
+.metric-dist-names {
+  margin-top: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .metric-dist-row {
+    grid-template-columns: 105px minmax(0, 1fr) 60px;
+    gap: 0.6rem;
+  }
+}
+
 /* ===== Corporate Events Chart ===== */
 
 .events-upload-row {

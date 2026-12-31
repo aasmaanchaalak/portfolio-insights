@@ -10,7 +10,7 @@ import dynamic from 'next/dynamic';
 import { Stock, GridKeyData } from '../types';
 import { computeCurrentFY, fyLabel, forwardWindow, computeForwardIRR } from '../lib/fiscalYear';
 import { isIndianMarketOpen, LiveQuote } from '../lib/marketHours';
-import { computePortfolioMetricsSnapshot, PORTFOLIO_METRIC_DEFS, formatMetricValue, PortfolioMetricsSnapshot } from '../lib/portfolioMetrics';
+import { computePortfolioMetricsSnapshot, enrichForMetrics, PORTFOLIO_METRIC_DEFS, formatMetricValue, PortfolioMetricsSnapshot } from '../lib/portfolioMetrics';
 // Pages and panels you don't land on load on demand, keeping the first bundle small.
 const Dashboard = dynamic(() => import('./components/Dashboard'), { ssr: false });
 const EntryDataPage = dynamic(() => import('./components/EntryDataPage'), { ssr: false });
@@ -36,6 +36,8 @@ import { groupByCode, holdingReturn, LedgerTxn } from '../lib/ledgerReturns';
 import { LedgerTable } from './components/LedgerTable';
 import { ExitsView } from './components/ExitsView';
 import { MapView } from './components/MapView';
+import { MetricDistribution } from './components/MetricDistribution';
+import { computeMetricStats } from '../lib/metricDistribution';
 import { CorporateActions } from './components/CorporateActions';
 
 type SortKey = keyof Stock;
@@ -2946,6 +2948,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
     const [selectedChart, setSelectedChart] = useState<'allocation' | 'performance' | 'growth' | 'sectors' | 'rotation' | 'value' | 'quality' | 'events' | 'themes' | 'deals' | 'factsheet' | 'ledger' | 'exits' | 'map'>('allocation');
     const [portfolioHistory, setPortfolioHistory] = useState<{date: string; value: number; timestamp: number}[]>([]);
     const [metricsHistory, setMetricsHistory] = useState<({ date: string } & PortfolioMetricsSnapshot)[]>([]);
+    // Kept here so a live price refresh doesn't reset the Quality Trends selection
+    const [qualityMetric, setQualityMetric] = useState<keyof PortfolioMetricsSnapshot>(PORTFOLIO_METRIC_DEFS[0].key);
 
     // Load portfolio history
     useEffect(() => {
@@ -4064,9 +4068,13 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
 
     const QualityTrendsChart = () => {
         const availableMetrics = PORTFOLIO_METRIC_DEFS.filter(m => !(isAnalyst && m.analystRestricted));
-        const [selectedMetric, setSelectedMetric] = useState(availableMetrics[0].key);
+        const metricDef = availableMetrics.find(m => m.key === qualityMetric) || availableMetrics[0];
 
-        const metricDef = availableMetrics.find(m => m.key === selectedMetric) || availableMetrics[0];
+        // Where the portfolio stands now (buckets, average, median); not trended
+        const metricItems = enrichForMetrics(gridKeyData, stocks);
+        const stats = computeMetricStats(metricItems, metricDef.key);
+        const statSuffix = metricDef.key === 'top5Concentration' ? ' position size' : '';
+        const distribution = <MetricDistribution items={metricItems} selected={metricDef} />;
 
         // Only points where this metric has a value
         const points = metricsHistory
@@ -4075,6 +4083,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
 
         if (metricsHistory.length === 0) {
             return (
+                <>
                 <div className="chart-card">
                     <h3>Portfolio Quality Trends</h3>
                     <p className="chart-subtitle">Track weighted-average quality metrics over time</p>
@@ -4082,6 +4091,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                         <p>No metric history yet. Each time you upload Screener or PF data, a snapshot of these metrics is saved — the trend will build up from there.</p>
                     </div>
                 </div>
+                {distribution}
+                </>
             );
         }
 
@@ -4145,6 +4156,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
         };
 
         return (
+            <>
             <div className="chart-card portfolio-value-card">
                 <div className="chart-header">
                     <div>
@@ -4160,8 +4172,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                     <label htmlFor="quality-metric-select" style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--secondary-text-color)' }}>Metric:</label>
                     <select
                         id="quality-metric-select"
-                        value={selectedMetric}
-                        onChange={(e) => setSelectedMetric(e.target.value as typeof selectedMetric)}
+                        value={metricDef.key}
+                        onChange={(e) => setQualityMetric(e.target.value as typeof qualityMetric)}
                         style={{ padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--surface-color)', color: 'var(--text-color)', fontSize: '0.85rem', cursor: 'pointer' }}
                     >
                         {availableMetrics.map(m => (
@@ -4172,7 +4184,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
 
                 <div className="value-summary">
                     <div className="value-stat">
-                        <span className="stat-label">Latest:</span>
+                        <span className="stat-label">{metricDef.key === 'top5Concentration' ? 'Latest:' : 'Latest (weighted avg):'}</span>
                         <span className="stat-value">{fmt(lastValue)}</span>
                     </div>
                     <div className="value-stat">
@@ -4180,6 +4192,14 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                         <span className="stat-value" style={{ color: change === null ? 'var(--text-color)' : (change >= 0 ? 'var(--success-color)' : 'var(--error-color)') }}>
                             {change === null ? 'N/A' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}`}
                         </span>
+                    </div>
+                    <div className="value-stat" title="Current holdings, each stock counted equally">
+                        <span className="stat-label">Simple avg{statSuffix}:</span>
+                        <span className="stat-value">{fmt(stats.avg)}</span>
+                    </div>
+                    <div className="value-stat" title="Current holdings, middle stock">
+                        <span className="stat-label">Median{statSuffix}:</span>
+                        <span className="stat-value">{fmt(stats.median)}</span>
                     </div>
                     <div className="value-stat">
                         <span className="stat-label">Snapshots:</span>
@@ -4273,6 +4293,8 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 </div>
                 )}
             </div>
+            {distribution}
+            </>
         );
     };
 

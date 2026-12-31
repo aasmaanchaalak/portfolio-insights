@@ -12,6 +12,7 @@ import { Stock, GridKeyData } from '../types';
 // Minimal shape needed to compute portfolio metrics. Dashboard's richer
 // enrichedData is structurally compatible, so it can be passed in directly.
 export interface MetricEnrichedItem {
+  name?: string;
   calculatedAmount: number | null;
   currentPrice: number | null;
   priceToEarning: number | null;
@@ -78,6 +79,7 @@ export function enrichForMetrics(
       : null;
 
     return {
+      name: item.scripName,
       calculatedAmount,
       currentPrice,
       gainPercentage,
