@@ -4,13 +4,11 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Stock, GridKeyData } from '../../types';
 import { PEFactsheetSummary } from '../../types/pe';
 import {
-  CONVICTION_LABELS,
-  STRATEGY_LABELS,
   ACTION_LABELS,
-  ALL_CONVICTIONS,
-  ALL_STRATEGIES,
   ALL_ACTIONS,
 } from '../../types/positioning';
+import { useStrategies } from './positioning/useStrategies';
+import { computeDistribution } from '../../lib/metricDistribution';
 import './positioning/positioning.css';
 import { FOOverviewSection } from './fo/FOOverviewSection';
 import { useFoDashboard } from './fo/FOPage';
@@ -1159,11 +1157,17 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
         };
     }, [enrichedData]);
 
+    // Weight per market cap band, same bands as Analysis → Quality Trends
+    const marketCapBreakdown = useMemo(
+        () => computeDistribution(enrichedData.map(i => ({ ...i, name: i.scripName })), 'avgMarketCap'),
+        [enrichedData],
+    );
+
     // Portfolio Positioning Breakdown
+    const strategyList = useStrategies();
     const positioningBreakdown = useMemo(() => {
         const totalValue = enrichedData.reduce((sum, item) => sum + (item.calculatedAmount || 0), 0);
 
-        const convictionMap: Record<string, { value: number; stocks: { name: string; value: number }[] }> = {};
         const strategyMap: Record<string, { value: number; stocks: { name: string; value: number }[] }> = {};
         const actionMap: Record<string, { value: number; stocks: { name: string; value: number }[] }> = {};
 
@@ -1177,13 +1181,6 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             const positioning = stockCode ? positioningData[stockCode] : null;
 
             if (positioning) {
-                // Conviction breakdown
-                if (!convictionMap[positioning.conviction]) {
-                    convictionMap[positioning.conviction] = { value: 0, stocks: [] };
-                }
-                convictionMap[positioning.conviction].value += value;
-                convictionMap[positioning.conviction].stocks.push({ name: stockName, value });
-
                 // Strategy breakdown
                 if (!strategyMap[positioning.strategyType]) {
                     strategyMap[positioning.strategyType] = { value: 0, stocks: [] };
@@ -1203,17 +1200,9 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             }
         });
 
-        const convictions = ALL_CONVICTIONS.map(key => ({
+        const strategies = strategyList.map(({ id: key, label, short }) => ({
             key,
-            label: CONVICTION_LABELS[key],
-            value: convictionMap[key]?.value || 0,
-            percentage: totalValue > 0 ? ((convictionMap[key]?.value || 0) / totalValue) * 100 : 0,
-            stocks: convictionMap[key]?.stocks || [],
-        }));
-
-        const strategies = ALL_STRATEGIES.map(key => ({
-            key,
-            label: STRATEGY_LABELS[key],
+            label: short || label,
             value: strategyMap[key]?.value || 0,
             percentage: totalValue > 0 ? ((strategyMap[key]?.value || 0) / totalValue) * 100 : 0,
             stocks: strategyMap[key]?.stocks || [],
@@ -1228,7 +1217,6 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
         }));
 
         return {
-            convictions,
             strategies,
             actions,
             untagged: {
@@ -1238,7 +1226,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             },
             totalTagged: totalValue - untaggedValue,
         };
-    }, [enrichedData, positioningData]);
+    }, [enrichedData, positioningData, strategyList]);
 
     // State for sector hover tooltip
     const [hoveredSector, setHoveredSector] = useState<string | null>(null);
@@ -1647,33 +1635,28 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             {/* Portfolio Positioning */}
             <section className="dashboard-section positioning-dashboard-section">
                 <h2 className="section-title">Portfolio Positioning</h2>
-                {positioningBreakdown.totalTagged === 0 ? (
-                    <div className="empty-state">
-                        <p>No stocks have positioning set. Set positioning in the stock detail drawer.</p>
-                    </div>
-                ) : (
-                    <div className="positioning-allocation-grid">
-                        {/* By Conviction */}
+                <div className="positioning-allocation-grid">
+                        {/* By Market Cap */}
                         <div className="positioning-allocation-card">
-                            <h3 className="positioning-allocation-title">By Conviction</h3>
+                            <h3 className="positioning-allocation-title">By Market Cap</h3>
                             <div className="positioning-allocation-bars">
-                                {positioningBreakdown.convictions.filter(c => c.value > 0).map(item => (
-                                    <div key={item.key} className="positioning-allocation-row">
+                                {marketCapBreakdown.filter(c => c.weight > 0).map(item => (
+                                    <div key={item.label} className="positioning-allocation-row">
                                         <span className="positioning-allocation-label">{item.label}</span>
                                         <div className="positioning-allocation-bar-container">
                                             <div
-                                                className={`positioning-allocation-bar positioning-bar-${item.key}`}
-                                                style={{ width: `${Math.max(item.percentage, 2)}%` }}
+                                                className={`positioning-allocation-bar positioning-bar-cap-${item.missing ? 'none' : item.label.split(' ')[0].toLowerCase()}`}
+                                                style={{ width: `${Math.max(item.weight, 2)}%` }}
                                             />
                                         </div>
-                                        <span className="positioning-allocation-percent">{item.percentage.toFixed(1)}%</span>
+                                        <span className="positioning-allocation-percent">{item.weight.toFixed(1)}%</span>
                                         <div className="positioning-tooltip">
-                                            <div className="positioning-tooltip-header">{item.label} Conviction</div>
+                                            <div className="positioning-tooltip-header">{item.label}{item.range && ` (${item.range})`}: {item.count} {item.count === 1 ? 'stock' : 'stocks'}</div>
                                             <div className="positioning-tooltip-stocks">
                                                 {item.stocks.slice(0, 10).map((stock, i) => (
                                                     <div key={i} className="positioning-tooltip-stock">
                                                         <span className="positioning-tooltip-stock-name">{stock.name}</span>
-                                                        <span className="positioning-tooltip-stock-value">{formatCurrency(stock.value)}</span>
+                                                        <span className="positioning-tooltip-stock-value">{stock.weight.toFixed(1)}%</span>
                                                     </div>
                                                 ))}
                                                 {item.stocks.length > 10 && (
@@ -1688,6 +1671,11 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                             </div>
                         </div>
 
+                        {positioningBreakdown.totalTagged === 0 ? (
+                            <div className="empty-state">
+                                <p>No stocks have positioning set. Set positioning in the stock detail drawer.</p>
+                            </div>
+                        ) : (<>
                         {/* By Strategy */}
                         <div className="positioning-allocation-card">
                             <h3 className="positioning-allocation-title">By Strategy</h3>
@@ -1757,8 +1745,8 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                                 ))}
                             </div>
                         </div>
-                    </div>
-                )}
+                        </>)}
+                </div>
                 {positioningBreakdown.untagged.percentage > 0 && (
                     <p className="positioning-untagged-note">
                         {positioningBreakdown.untagged.percentage.toFixed(1)}% of portfolio ({positioningBreakdown.untagged.stocks.length} stocks) has no positioning set

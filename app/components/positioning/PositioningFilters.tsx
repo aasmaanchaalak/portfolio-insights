@@ -6,12 +6,11 @@ import {
   StrategyType,
   ActionIntent,
   CONVICTION_LABELS,
-  STRATEGY_LABELS,
   ACTION_LABELS,
   ALL_CONVICTIONS,
-  ALL_STRATEGIES,
   ALL_ACTIONS,
 } from '../../../types/positioning';
+import { useStrategies } from './useStrategies';
 import './positioning.css';
 
 export interface PositioningFilterState {
@@ -26,6 +25,8 @@ interface PositioningFiltersProps {
 }
 
 export function PositioningFilters({ filters, onChange }: PositioningFiltersProps) {
+  const strategies = useStrategies();
+
   const toggleConviction = (value: Conviction) => {
     const newConvictions = filters.convictions.includes(value)
       ? filters.convictions.filter(c => c !== value)
@@ -73,13 +74,13 @@ export function PositioningFilters({ filters, onChange }: PositioningFiltersProp
       <div className="filter-group-horizontal">
         <span className="filter-group-label">Strategy</span>
         <div className="filter-chips">
-          {ALL_STRATEGIES.map(value => (
+          {strategies.map(({ id: value, label, short }) => (
             <button
               key={value}
               className={`filter-chip strategy-${value} ${filters.strategies.includes(value) ? 'selected' : ''}`}
               onClick={() => toggleStrategy(value)}
             >
-              {STRATEGY_LABELS[value]}
+              {short || label}
             </button>
           ))}
         </div>

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useFirm } from '../contexts/FirmContext';
 import { BENCHMARKS } from '../../lib/benchmarks';
 import AccountsSettings from './AccountsSettings';
+import StrategySettings from './StrategySettings';
 
 const MAX_LOGO_BYTES = 500 * 1024;
 
@@ -30,7 +31,7 @@ interface AllowedEmail {
   createdAt: string;
 }
 
-export default function AdminPanel() {
+export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (moves: Record<string, string>) => void }) {
   const { isAdmin, user: me } = useAuth();
   const { firm, loaded: firmLoaded, refresh: refreshFirm } = useFirm();
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -724,6 +725,9 @@ export default function AdminPanel() {
           )}
         </div>
       </div>
+
+      {/* Strategy Buckets (Positioning) */}
+      <StrategySettings onMoved={onStrategiesMoved} />
 
       {/* Accounts & Family Offices */}
       <AccountsSettings />

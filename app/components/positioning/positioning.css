@@ -61,6 +61,12 @@
    STRATEGY COLORS
    ============================================ */
 
+/* Strategies added in Admin; the built-in ones below have their own colour */
+[class*='chip-strategy-'] {
+  background-color: #e0e7ff;
+  color: #4338ca;
+}
+
 .chip-strategy-core_compounder {
   background-color: #dbeafe;
   color: #1e40af;
@@ -179,6 +185,11 @@
 .filter-chip.conviction-low.selected {
   background-color: #e5e7eb;
   color: #4b5563;
+}
+
+.filter-chip[class*='strategy-'].selected {
+  background-color: #e0e7ff;
+  color: #4338ca;
 }
 
 .filter-chip.strategy-core_compounder.selected {
@@ -518,6 +529,11 @@
   color: var(--primary-text-color);
 }
 
+/* Default, for strategies added in Admin */
+.positioning-allocation-bar {
+  background-color: #6366f1;
+}
+
 /* Allocation bar colors */
 .positioning-bar-high, .positioning-bar-add {
   background-color: #22c55e;
@@ -537,6 +553,26 @@
 
 .positioning-bar-exit {
   background-color: #ef4444;
+}
+
+.positioning-bar-cap-micro {
+  background-color: #f97316;
+}
+
+.positioning-bar-cap-small {
+  background-color: #eab308;
+}
+
+.positioning-bar-cap-mid {
+  background-color: #14b8a6;
+}
+
+.positioning-bar-cap-large {
+  background-color: #3b82f6;
+}
+
+.positioning-bar-cap-none {
+  background-color: #6b7280;
 }
 
 .positioning-bar-core_compounder {

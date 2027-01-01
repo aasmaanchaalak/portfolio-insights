@@ -1,10 +1,10 @@
 // Portfolio alerts for push notifications:
-// - a holding crossing below its 50 or 200 DMA
+// - a holding crossing below or above its 50 or 200 DMA
 // - a holding at its upper or lower circuit
 // - a holding falling STOP_LOSS_PCT below its average buy price (stop loss)
 // - a user-set price alert reaching its target (see lib/priceAlerts.ts)
-// Each event fires once: a DMA or stop-loss alert re-arms only after the price
-// recovers above the line, a circuit alert fires at most once per stock per
+// Each event fires once: a DMA alert next fires on the cross back the other way,
+// a stop-loss alert re-arms after the price recovers above the line, a circuit alert fires at most once per stock per
 // day, and a price alert is done once it fires.
 
 import { query } from './db';
@@ -16,8 +16,8 @@ import { getActivePriceAlerts, markPriceAlertTriggered, priceAlertHit } from './
 // Stop loss: alert when the price is this many percent below the average buy price.
 export const STOP_LOSS_PCT = 20;
 
-// Re-arm a DMA alert only once the price is this far back above the DMA, so a
-// stock hovering at the line doesn't alert every 10 minutes.
+// A stock counts as back above its DMA (or stop) only once the price is this far
+// over the line, so one hovering there doesn't alert every 10 minutes.
 const REARM_ABOVE = 1.005;
 // A circuit counts as hit within this many percentage points of the band
 // (circuit prices are rounded to the tick size).
@@ -103,14 +103,14 @@ export function stopLossTransition(was: boolean | null, price: number, stop: num
 
 /**
  * DMA state step. `was` is the recorded below-DMA flag (null = never seen).
- * Alerts only on a fresh cross below; re-arms once back above by REARM_ABOVE.
+ * Alerts on a fresh cross below, and on the cross back above by REARM_ABOVE.
  */
-export function dmaTransition(was: boolean | null, price: number, dma: number): { below: boolean; alert: boolean } {
+export function dmaTransition(was: boolean | null, price: number, dma: number): { below: boolean; alert: 'below' | 'above' | null } {
   const below = price < dma;
-  if (was === null) return { below, alert: false };          // first sighting: record, don't alert
-  if (!was && below) return { below: true, alert: true };
-  if (was && price > dma * REARM_ABOVE) return { below: false, alert: false };
-  return { below: was, alert: false };
+  if (was === null) return { below, alert: null };           // first sighting: record, don't alert
+  if (!was && below) return { below: true, alert: 'below' };
+  if (was && price > dma * REARM_ABOVE) return { below: false, alert: 'above' };
+  return { below: was, alert: null };
 }
 
 // ---------- alert state ----------
@@ -149,7 +149,7 @@ function istToday(): string {
 export interface StockAlert {
   code: string;         // holding's NSE or BSE code
   name: string;
-  kind: 'below50' | 'below200' | 'UC' | 'LC' | 'stopLoss' | `price${number}`;
+  kind: 'below50' | 'below200' | 'above50' | 'above200' | 'UC' | 'LC' | 'stopLoss' | `price${number}`;
   title: string;
   body: string;
   investedAmount: number; // for analyst visibility
@@ -214,8 +214,8 @@ export async function evaluateAlerts(prices: Record<string, LiveQuote>, dryRun =
       if (step.alert) {
         const gap = ((q.price - dma) / dma) * 100;
         alerts.push({
-          code, name, kind: field, investedAmount: invested,
-          title: `${name} fell below ${period} DMA`,
+          code, name, kind: `${step.alert}${period}`, investedAmount: invested,
+          title: `${name} ${step.alert === 'above' ? 'rose above' : 'fell below'} ${period} DMA`,
           body: `${fmtRs(q.price)} vs ${period} DMA ${fmtRs(dma)} (${fmtPct(gap)})${q.changePct != null ? ` · today ${fmtPct(q.changePct)}` : ''}`,
         });
       }

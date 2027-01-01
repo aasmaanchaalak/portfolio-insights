@@ -112,8 +112,8 @@ export function NotificationToggle() {
         )}
       </div>
       <p className="notify-toggle-hint">
-        {status === 'on' && 'Holdings that fall below 50/200 DMA or hit a circuit.'}
-        {status === 'off' && 'Get notified when a holding falls below 50/200 DMA or hits a circuit.'}
+        {status === 'on' && 'Holdings that cross below or above their 50/200 DMA, or hit a circuit.'}
+        {status === 'off' && 'Get notified when a holding crosses below or above its 50/200 DMA, or hits a circuit.'}
         {status === 'needs-install' && 'On iPhone, tap Share → Add to Home Screen, then open the app from there to turn on alerts.'}
         {status === 'denied' && 'Notifications are blocked for this app. Allow them in your phone settings.'}
         {status === 'unsupported' && 'This browser can’t receive notifications.'}

@@ -6,9 +6,10 @@ import {
   StrategyType,
   ActionIntent,
   CONVICTION_LABELS,
-  STRATEGY_LABELS,
+  strategyLabel,
   ACTION_LABELS,
 } from '../../../types/positioning';
+import { useStrategies } from './useStrategies';
 import './positioning.css';
 
 interface PositioningChipProps {
@@ -18,12 +19,13 @@ interface PositioningChipProps {
 }
 
 export function PositioningChip({ type, value, size = 'small' }: PositioningChipProps) {
+  const strategies = useStrategies();
   const getLabel = () => {
     switch (type) {
       case 'conviction':
         return CONVICTION_LABELS[value as Conviction];
       case 'strategy':
-        return STRATEGY_LABELS[value as StrategyType];
+        return strategyLabel(strategies, value);
       case 'action':
         return ACTION_LABELS[value as ActionIntent];
       default:

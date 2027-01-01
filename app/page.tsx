@@ -22,7 +22,8 @@ import LoginPage from './components/LoginPage';
 import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { PositioningChips } from './components/positioning/PositioningChip';
 import { PositioningFilters, PositioningFilterState, INITIAL_POSITIONING_FILTERS } from './components/positioning/PositioningFilters';
-import { StockPositioning, Conviction, StrategyType, ActionIntent } from '../types/positioning';
+import { StockPositioning, Conviction, StrategyType, ActionIntent, defaultStrategyId, strategyLabel } from '../types/positioning';
+import { useStrategies } from './components/positioning/useStrategies';
 const PETracker = dynamic(() => import('./components/pe/PETracker').then(m => m.PETracker), { ssr: false });
 const FactsheetPage = dynamic(() => import('./components/factsheet/FactsheetPage').then(m => m.FactsheetPage), { ssr: false });
 import { PipelinePage } from './components/pipeline/PipelinePage';
@@ -1134,6 +1135,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
     });
     const [remarkValue, setRemarkValue] = useState<string>('');
     const [filters, setFilters] = useState<FilterState>(() => ({ ...INITIAL_FILTERS }));
+    const strategies = useStrategies();
     const [positioningFilters, setPositioningFilters] = useState<PositioningFilterState>(INITIAL_POSITIONING_FILTERS);
     const [rangeFilters, setRangeFilters] = useState<Record<string, string>>(() => ({ ...INITIAL_RANGE_FILTERS }));
     const [showFilterPopover, setShowFilterPopover] = useState(false);
@@ -1630,10 +1632,12 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 return positioning && positioningFilters.convictions.includes(positioning.conviction);
             });
         }
-        if (positioningFilters.strategies.length > 0) {
+        // A saved view can name a strategy that has since been removed: ignore it.
+        const strategyFilter = positioningFilters.strategies.filter(id => strategies.some(s => s.id === id));
+        if (strategyFilter.length > 0) {
             filtered = filtered.filter(item => {
                 const positioning = (item as any).positioning;
-                return positioning && positioningFilters.strategies.includes(positioning.strategyType);
+                return positioning && strategyFilter.includes(positioning.strategyType);
             });
         }
         if (positioningFilters.actions.length > 0) {
@@ -1674,7 +1678,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
             return 0;
         });
         return filtered;
-    }, [enrichedDataWithWeightage, sortConfig, filters, rangeFilters, positioningFilters]);
+    }, [enrichedDataWithWeightage, sortConfig, filters, rangeFilters, positioningFilters, strategies]);
 
     // Rows ticked with the table checkboxes (also drives the bulk Move-to bar).
     const [selectedCodes, setSelectedCodes] = useState<Set<string>>(() => new Set());
@@ -1982,7 +1986,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 const prev = (s as any).positioning as StockPositioning | null | undefined;
                 return {
                     ...s,
-                    positioning: { ...(prev || { conviction: 'medium', strategyType: 'core_compounder' }), actionIntent },
+                    positioning: { ...(prev || { conviction: 'medium', strategyType: defaultStrategyId(strategies) }), actionIntent },
                 } as Stock;
             }));
             clearSelection();
@@ -2706,7 +2710,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                                                 <div className="pp-id-name">{item.scripName}</div>
                                                 <div className="pp-id-sub">
                                                     {ticker && <span className="pp-ticker">{ticker}</span>}
-                                                    {pos.strategyType && <span className="pp-strategy">{pos.strategyType}</span>}
+                                                    {pos.strategyType && <span className="pp-strategy">{strategyLabel(strategies, pos.strategyType)}</span>}
                                                     {!isAnalyst && it.mtf && <span className="pp-mtf" title="Bought with MTF (Margin Trading Facility)">MTF</span>}
                                                     {pledged && <span className="pp-pledged" title={`Pledged ${it.pledgedQty.toLocaleString('en-IN')}${it.pledgedWhere ? ' · ' + it.pledgedWhere : ''}`}>PLEDGED</span>}
                                                 </div>
@@ -5415,6 +5419,12 @@ const App: React.FC = () => {
     // Transactions are saved by /api/pf-transactions, which returns the new holdings.
     const handleTransactionsApplied = (r: TxnApplyResult) => afterHoldingsSaved(r.data, r.privateInvestments, r);
 
+    // Admin removed a strategy and moved its stocks: update the loaded rows too.
+    const handleStrategiesMoved = (moves: Record<string, string>) => setStocks(prev => prev.map(s => {
+        const pos = (s as any).positioning as StockPositioning | null | undefined;
+        return pos && moves[pos.strategyType] ? { ...s, positioning: { ...pos, strategyType: moves[pos.strategyType] } } as Stock : s;
+    }));
+
     if (authLoading) {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 'calc(100vh / var(--page-zoom, 1))' }}>
@@ -5577,7 +5587,7 @@ const App: React.FC = () => {
                 {page === 'pe' && <PETracker />}
                 {page === 'fo' && <FOPage canEdit={isManager} onOpenData={() => { setDataTab('fo'); setPage('data'); }} />}
                 {page === 'pipeline' && <PipelinePage teamMembers={teamMembers} />}
-                {page === 'admin' && <AdminPanel />}
+                {page === 'admin' && <AdminPanel onStrategiesMoved={handleStrategiesMoved} />}
                 </>}
             </main>
         </div>

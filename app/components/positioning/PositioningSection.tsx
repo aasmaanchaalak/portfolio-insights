@@ -8,16 +8,16 @@ import {
   ActionIntent,
   TimeHorizon,
   CONVICTION_LABELS,
-  STRATEGY_FULL_LABELS,
   ACTION_LABELS,
   TIME_HORIZON_LABELS,
   ALL_CONVICTIONS,
-  ALL_STRATEGIES,
   ALL_ACTIONS,
   ALL_TIME_HORIZONS,
   DEFAULT_POSITIONING,
+  defaultStrategyId,
 } from '../../../types/positioning';
 import { PositioningChip } from './PositioningChip';
+import { useStrategies } from './useStrategies';
 import './positioning.css';
 
 interface PositioningSectionProps {
@@ -26,6 +26,8 @@ interface PositioningSectionProps {
 }
 
 export function PositioningSection({ stockCode, onPositioningChange }: PositioningSectionProps) {
+  const strategies = useStrategies();
+  const newPositioning = { ...DEFAULT_POSITIONING, strategyType: defaultStrategyId(strategies) };
   const [positioning, setPositioning] = useState<StockPositioning | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -171,6 +173,9 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
         setPositioning(result.positioning);
         setIsEditing(false);
         onPositioningChange?.(result.positioning);
+      } else {
+        const d = await response.json().catch(() => ({}));
+        alert(d.error || 'Could not save positioning. Please try again.');
       }
     } catch (error) {
       console.error('Error saving positioning:', error);
@@ -183,14 +188,14 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
     if (positioning) {
       setFormData(positioning);
     } else {
-      setFormData(DEFAULT_POSITIONING);
+      setFormData(newPositioning);
     }
     setIsEditing(false);
   };
 
   const handleStartEditing = () => {
     if (!positioning) {
-      setFormData(DEFAULT_POSITIONING);
+      setFormData(newPositioning);
     }
     setIsEditing(true);
   };
@@ -241,8 +246,8 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
               value={formData.strategyType}
               onChange={(e) => setFormData({ ...formData, strategyType: e.target.value as StrategyType })}
             >
-              {ALL_STRATEGIES.map(value => (
-                <option key={value} value={value}>{STRATEGY_FULL_LABELS[value]}</option>
+              {strategies.map(s => (
+                <option key={s.id} value={s.id}>{s.label}</option>
               ))}
             </select>
           </div>

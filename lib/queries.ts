@@ -878,14 +878,14 @@ export async function setPositioning(stockCode: string, positioning: StockPositi
 
 // Set the action (add / hold / trim / exit) for many stocks at once. Stocks with
 // no positioning row yet get one with the default conviction and strategy.
-export async function setActionIntentBulk(stockCodes: string[], actionIntent: string): Promise<void> {
+export async function setActionIntentBulk(stockCodes: string[], actionIntent: string, defaultStrategy: string): Promise<void> {
   await query(`
     INSERT INTO stock_positioning (stock_code, conviction, strategy_type, action_intent)
-    SELECT code, 'medium', 'core_compounder', $2 FROM UNNEST($1::text[]) AS code
+    SELECT code, 'medium', $3, $2 FROM UNNEST($1::text[]) AS code
     ON CONFLICT (stock_code) DO UPDATE SET
       action_intent = $2,
       updated_at = NOW()
-  `, [stockCodes, actionIntent]);
+  `, [stockCodes, actionIntent, defaultStrategy]);
 }
 
 export async function deletePositioning(stockCode: string): Promise<void> {
