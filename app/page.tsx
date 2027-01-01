@@ -267,7 +267,7 @@ const PP_COLUMNS: PPCol[] = [
     { key: 'industry', label: 'Industry', group: 'Classification', align: 'left', cell: it => it.industry || <PPDash /> },
     { key: 'industryGroup', label: 'Industry group', group: 'Classification', align: 'left', cell: it => it.industryGroup || <PPDash /> },
     { key: 'positioning', label: 'Positioning', group: 'Classification', align: 'center', cell: it => <ActionChip action={it.positioning?.actionIntent} /> },
-    { key: 'bucket', label: 'Bucket', group: 'Classification', align: 'left', cell: it => it.bucket || <PPDash /> },
+    { key: 'strategy', label: 'Strategy', group: 'Classification', align: 'left', cell: it => it.strategy || <PPDash /> },
     // Ownership
     { key: 'pledgedQty', label: 'Pledged qty', group: 'Ownership', align: 'right', cell: it => qtyStr(it.pledgedQty) ?? <PPDash /> },
     { key: 'freeQty', label: 'Free qty', group: 'Ownership', align: 'right', cell: it => qtyStr(it.freeQty) ?? <PPDash /> },
@@ -313,11 +313,9 @@ const allToggleableColumns = [
     ...perfColumns,
     { key: 'remarks', label: 'Remarks' },
     { key: 'assignedTo', label: 'Assigned To' },
-    { key: 'bucket', label: 'Bucket' },
 ];
 
 // TEAM_MEMBERS is now fetched dynamically from /api/team-members
-const BUCKETS = ['Long Term', 'Short Term', 'Special Situation'];
 
 const HeatmapCell: React.FC<{ value: number | null }> = ({ value }) => (
     <div
@@ -948,7 +946,7 @@ const ANALYST_RESTRICTED_COLUMNS = ['quantity', 'investedAmount', 'calculatedAmo
 // Trend options used by the multi-select trend filter.
 const TREND_OPTIONS = ['Strong Uptrend', 'Uptrend', 'Neutral', 'Downtrend', 'Strong Downtrend'];
 
-// Sentinel used inside the assignee/bucket multi-selects to match rows with no value.
+// Sentinel used inside the assignee multi-select to match rows with no value.
 const UNASSIGNED = 'Unassigned';
 
 // Categorical filter state. Multi-selects hold an array of selected values
@@ -958,7 +956,6 @@ interface FilterState {
     remarksSearch: string;
     trend: string[];
     assignedTo: string[];
-    bucket: string[];
     industryGroup: string[];
     industry: string[];
     pledged: string; // 'All' | 'Pledged' | 'Unpledged' | 'LAS' | 'F&O'
@@ -970,7 +967,6 @@ const INITIAL_FILTERS: FilterState = {
     remarksSearch: '',
     trend: [],
     assignedTo: [],
-    bucket: [],
     industryGroup: [],
     industry: [],
     pledged: 'All',
@@ -1015,7 +1011,6 @@ const normalizeFilters = (f: any): FilterState => ({
     remarksSearch: typeof f?.remarksSearch === 'string' ? f.remarksSearch : '',
     trend: Array.isArray(f?.trend) ? f.trend : [],
     assignedTo: Array.isArray(f?.assignedTo) ? f.assignedTo : [],
-    bucket: Array.isArray(f?.bucket) ? f.bucket : [],
     industryGroup: Array.isArray(f?.industryGroup) ? f.industryGroup : [],
     industry: Array.isArray(f?.industry) ? f.industry : [],
     pledged: typeof f?.pledged === 'string' ? f.pledged : 'All',
@@ -1190,7 +1185,10 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
             const saved = localStorage.getItem(COLUMN_PREFS_KEY);
             if (saved) {
                 try {
-                    return { ...initialVisibleColumns, ...JSON.parse(saved) };
+                    const prefs = JSON.parse(saved);
+                    // Strategy replaced the old Bucket column: keep it on for those who had that.
+                    if (prefs.strategy === undefined && prefs.bucket) prefs.strategy = true;
+                    return { ...initialVisibleColumns, ...prefs };
                 } catch (e) {
                     return initialVisibleColumns;
                 }
@@ -1422,7 +1420,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 return1Y: matchedStock?.return1Y ?? null,
                 remarks: matchedStock?.remarks || null,
                 assignedTo: matchedStock?.assignedTo || null,
-                bucket: matchedStock?.bucket || null,
+                strategy: strategies.find(s => s.id === matchedStock?.positioning?.strategyType)?.label ?? null,
                 entryDate: matchedStock?.entryDate || null,
                 entryPrice: matchedStock?.entryPrice || null,
                 // Ledger buys/sells when there are any (dated flows); else one lump sum at avg cost.
@@ -1437,7 +1435,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 mtf: !!matchedStock?.mtf
             };
         });
-    }, [gridKeyData, stocks, ledgerByCode]);
+    }, [gridKeyData, stocks, ledgerByCode, strategies]);
 
     // Calculate total and add weightage
     const totalCurrentAmount = useMemo(() => {
@@ -1501,7 +1499,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
 
 
     // Toggle a value in one of the multi-select categorical filters.
-    const toggleMultiFilter = (name: 'trend' | 'assignedTo' | 'bucket' | 'industryGroup' | 'industry', value: string) => {
+    const toggleMultiFilter = (name: 'trend' | 'assignedTo' | 'industryGroup' | 'industry', value: string) => {
         setFilters(prev => {
             const current = prev[name];
             const next = current.includes(value)
@@ -1532,7 +1530,6 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
     const activeFilterCount =
         (filters.trend.length ? 1 : 0) +
         (filters.assignedTo.length ? 1 : 0) +
-        (filters.bucket.length ? 1 : 0) +
         (filters.industryGroup.length ? 1 : 0) +
         (filters.industry.length ? 1 : 0) +
         (filters.pledged !== 'All' ? 1 : 0) +
@@ -1543,7 +1540,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
 
     // Renders one multi-select filter as a scrollable checkbox list.
     const renderCheckGroup = (
-        name: 'trend' | 'assignedTo' | 'bucket' | 'industryGroup' | 'industry',
+        name: 'trend' | 'assignedTo' | 'industryGroup' | 'industry',
         label: string,
         options: string[],
     ) => (
@@ -1580,10 +1577,6 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
             filtered = filtered.filter(item => filters.assignedTo.includes((item as any).assignedTo || UNASSIGNED));
         }
 
-        // Apply bucket filter (multi-select; 'Unassigned' matches rows with no bucket)
-        if (filters.bucket.length > 0) {
-            filtered = filtered.filter(item => filters.bucket.includes((item as any).bucket || UNASSIGNED));
-        }
 
         // Apply industry group filter (multi-select)
         if (filters.industryGroup.length > 0) {
@@ -2085,32 +2078,6 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
         }
     };
 
-    const handleBucketChange = async (item: any, bucket: string) => {
-        const code = item.nseCode || item.bseCode;
-        if (!code) return;
-
-        try {
-            const response = await fetch('/api/buckets', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, bucket: bucket || null })
-            });
-
-            if (response.ok) {
-                // Find and update the matching stock
-                const updatedStocks = stocks.map(s => {
-                    if ((s.nseCode && s.nseCode === item.nseCode) || (s.bseCode && s.bseCode === item.bseCode)) {
-                        return { ...s, bucket: bucket || null };
-                    }
-                    return s;
-                });
-                onStocksUpdate(updatedStocks);
-            }
-        } catch (error) {
-            console.error('Error saving bucket:', error);
-        }
-    };
-
     // Save pledge quantity and/or where. Pass the whole next state so a single
     // POST persists both fields together.
     const handlePledgeChange = async (item: any, next: { pledgedQty?: number | null; pledgedWhere?: string | null }) => {
@@ -2208,7 +2175,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
             '1Y %',
             'Remarks',
             'Assigned To',
-            'Bucket',
+            'Strategy',
             'Positioning',
             'Pledged Qty',
             'Free Qty',
@@ -2275,7 +2242,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
             formatNum(item.return1Y),
             escapeCSV(item.remarks),
             escapeCSV(item.assignedTo),
-            escapeCSV(item.bucket),
+            escapeCSV(item.strategy),
             escapeCSV(item.positioning?.actionIntent),
             item.pledgedQty ?? '',
             item.freeQty ?? '',
@@ -2487,7 +2454,6 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                                     />
                                     <div className="filter-grid">
                                         {renderCheckGroup('trend', 'Trend', TREND_OPTIONS)}
-                                        {renderCheckGroup('bucket', 'Bucket', [UNASSIGNED, ...BUCKETS])}
                                         {renderCheckGroup('assignedTo', 'Assigned To', [UNASSIGNED, ...teamMembers])}
                                         {renderCheckGroup('industryGroup', 'Industry Group', availableIndustryGroups)}
                                         {renderCheckGroup('industry', 'Industry', availableIndustries)}
@@ -4710,7 +4676,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 {!isAnalyst && <button className={selectedChart === 'factsheet' ? 'active' : ''} onClick={() => setSelectedChart('factsheet')}>Factsheet</button>}
                 {!isAnalyst && <button className={selectedChart === 'ledger' ? 'active' : ''} onClick={() => setSelectedChart('ledger')}>Ledger</button>}
                 {!isAnalyst && <button className={selectedChart === 'exits' ? 'active' : ''} onClick={() => setSelectedChart('exits')}>Exits</button>}
-                {!isAnalyst && <button className={selectedChart === 'map' ? 'active' : ''} onClick={() => setSelectedChart('map')}>Map</button>}
+                <button className={selectedChart === 'map' ? 'active' : ''} onClick={() => setSelectedChart('map')}>Map</button>
             </div>
 
             <div className="charts-container">
@@ -4726,7 +4692,7 @@ const AnalysisPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stock[]; isAn
                 {selectedChart === 'deals' && <BulkDealsChart />}
                 {selectedChart === 'ledger' && !isAnalyst && <LedgerTable />}
                 {selectedChart === 'exits' && !isAnalyst && <ExitsView />}
-                {selectedChart === 'map' && !isAnalyst && <MapView />}
+                {selectedChart === 'map' && <MapView canEdit={!isAnalyst} />}
                 {selectedChart === 'factsheet' && <FactsheetPage stocks={stocks} gridKeyData={gridKeyData} portfolioHistory={portfolioHistory} isAnalyst={isAnalyst} />}
             </div>
         </div>

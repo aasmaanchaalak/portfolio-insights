@@ -96,7 +96,7 @@ export function PortfolioHistoryTab({ ticker, history }: { ticker: string; histo
           <Field label="Entry date" value={date(history.entryData?.entryDate)} />
           <Field label="Entry price" value={price(history.entryData?.entryPrice)} />
           <Field label="Assigned to" value={history.assignedTo || '—'} />
-          <Field label="Bucket" value={history.bucket || '—'} />
+          {history.bucket && <Field label="Bucket" value={history.bucket} />}
           {history.pledge && (
             <Field
               label="Pledged"

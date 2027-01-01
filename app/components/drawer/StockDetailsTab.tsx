@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useStrategies } from '../positioning/useStrategies';
 import { RATIO_DEFS, formatRatio } from '../../../lib/ratios';
 
 interface StockDetailsTabProps {
@@ -132,6 +133,7 @@ function RealisedSection({ codes, unrealised }: { codes: string[]; unrealised: n
 }
 
 export function StockDetailsTab({ stockCode, stockName, holding, forwardIrrLabels = [], isAnalyst }: StockDetailsTabProps) {
+  const strategies = useStrategies();
   const [fetched, setFetched] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(!holding);
   const data = holding || fetched;
@@ -223,7 +225,7 @@ export function StockDetailsTab({ stockCode, stockName, holding, forwardIrrLabel
       title: 'Workflow',
       rows: [
         { label: 'Positioning', value: data.positioning?.actionIntent || 'N/A' },
-        { label: 'Bucket', value: data.bucket || 'N/A' },
+        { label: 'Strategy', value: strategies.find(s => s.id === data.positioning?.strategyType)?.label || 'Not set' },
         { label: 'Assigned To', value: data.assignedTo || 'N/A' },
         { label: 'Remarks', value: data.remarks || 'N/A' },
       ],

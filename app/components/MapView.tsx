@@ -27,7 +27,8 @@ const KINDS: Kind[] = ['hq', 'plant', 'office', 'rnd', 'warehouse'];
 
 const EMPTY_FORM = { id: null as number | null, company: '', segment: 'public' as Segment, code: '', kind: 'hq' as Kind, label: '', city: '', state: '', lat: null as number | null, lng: null as number | null };
 
-export function MapView() {
+/** `canEdit` false (analysts): view only. */
+export function MapView({ canEdit }: { canEdit: boolean }) {
   const [geo, setGeo] = useState<Geo | null>(null);
   const [cities, setCities] = useState<City[]>([]);
   const [locs, setLocs] = useState<Loc[]>([]);
@@ -426,12 +427,12 @@ export function MapView() {
               <button type="button" onClick={() => { setForm(null); setPicking(false); setError(''); }}>Cancel</button>
             </div>
           </div>
-        ) : (
+        ) : canEdit && (
           <button type="button" className="process-btn map-add" onClick={() => startAdd(selected ?? undefined)}>+ Add location{selected ? ` for ${selected}` : ''}</button>
         )}
 
         <div className="map-list">
-          {byCompany.length === 0 && <div className="ledger-meta">{locs.length ? 'Nothing matches the filters.' : 'No locations yet. Add a company\'s HQ or plant to start.'}</div>}
+          {byCompany.length === 0 && <div className="ledger-meta">{locs.length ? 'Nothing matches the filters.' : canEdit ? 'No locations yet. Add a company\'s HQ or plant to start.' : 'No locations yet.'}</div>}
           {byCompany.map(([company, items]) => (
             <div key={company} className={`map-company ${selected === company ? 'selected' : ''}`}>
               <div className="map-company-head" onClick={() => setSelected(selected === company ? null : company)}>
@@ -444,15 +445,15 @@ export function MapView() {
                   {items.map(l => (
                     <div key={l.id} className="map-loc">
                       <span>{KIND_LABEL[l.kind]}{l.label ? ` · ${l.label}` : ''} — {[l.city, l.state].filter(Boolean).join(', ') || `${l.lat.toFixed(2)}, ${l.lng.toFixed(2)}`}</span>
-                      <span className="map-loc-actions">
+                      {canEdit && <span className="map-loc-actions">
                         <button type="button" onClick={() => startEdit(l)}>Edit</button>
                         {confirmDelete === l.id
                           ? <><button type="button" className="danger" onClick={() => remove(l.id)}>Delete</button><button type="button" onClick={() => setConfirmDelete(null)}>Keep</button></>
                           : <button type="button" onClick={() => setConfirmDelete(l.id)}>Remove</button>}
-                      </span>
+                      </span>}
                     </div>
                   ))}
-                  <button type="button" className="map-add-more" onClick={() => startAdd(company)}>+ Add another location</button>
+                  {canEdit && <button type="button" className="map-add-more" onClick={() => startAdd(company)}>+ Add another location</button>}
                 </div>
               )}
             </div>
