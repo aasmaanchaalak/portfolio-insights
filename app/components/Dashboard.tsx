@@ -6,6 +6,7 @@ import { PEFactsheetSummary } from '../../types/pe';
 import {
   ACTION_LABELS,
   ALL_ACTIONS,
+  NO_STRATEGY,
 } from '../../types/positioning';
 import { useStrategies } from './positioning/useStrategies';
 import { computeDistribution } from '../../lib/metricDistribution';
@@ -1207,6 +1208,15 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
             percentage: totalValue > 0 ? ((strategyMap[key]?.value || 0) / totalValue) * 100 : 0,
             stocks: strategyMap[key]?.stocks || [],
         }));
+        // Everything without a strategy, so the bars add up to 100%
+        const unsetValue = (strategyMap[NO_STRATEGY]?.value || 0) + untaggedValue;
+        strategies.push({
+            key: NO_STRATEGY,
+            label: 'Not set',
+            value: unsetValue,
+            percentage: totalValue > 0 ? (unsetValue / totalValue) * 100 : 0,
+            stocks: [...(strategyMap[NO_STRATEGY]?.stocks || []), ...untaggedStocks],
+        });
 
         const actions = ALL_ACTIONS.map(key => ({
             key,
@@ -1645,7 +1655,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                                         <span className="positioning-allocation-label">{item.label}</span>
                                         <div className="positioning-allocation-bar-container">
                                             <div
-                                                className={`positioning-allocation-bar positioning-bar-cap-${item.missing ? 'none' : item.label.split(' ')[0].toLowerCase()}`}
+                                                className={`positioning-allocation-bar positioning-bar-cap-${item.missing ? 'none' : item.label.toLowerCase().replace(/ /g, '-')}`}
                                                 style={{ width: `${Math.max(item.weight, 2)}%` }}
                                             />
                                         </div>

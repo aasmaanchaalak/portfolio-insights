@@ -32,10 +32,13 @@ export const TIME_HORIZON_LABELS: Record<TimeHorizon, string> = {
   short_term: 'Short Term',
 };
 
+// Strategy id of a stock with no strategy chosen
+export const NO_STRATEGY = 'none';
+
 // Default positioning for new stocks
 export const DEFAULT_POSITIONING: StockPositioning = {
   conviction: 'medium',
-  strategyType: 'core_compounder',
+  strategyType: NO_STRATEGY,
   actionIntent: 'hold',
 };
 
@@ -62,12 +65,9 @@ export const DEFAULT_STRATEGIES: Strategy[] = [
 export const MAX_STRATEGIES = 20;
 export const MAX_STRATEGY_LABEL = 40;
 
-/** Short label for chips, filters and the Dashboard. */
+/** Short label for chips and the table; empty when no strategy is chosen. */
 export const strategyLabel = (strategies: Strategy[], id: string): string => {
+  if (id === NO_STRATEGY) return '';
   const s = strategies.find(x => x.id === id);
   return s ? s.short || s.label : id;
 };
-
-/** Strategy given to a stock that has none chosen yet. */
-export const defaultStrategyId = (strategies: Strategy[]): string =>
-  (strategies.find(s => s.id === DEFAULT_POSITIONING.strategyType) ?? strategies[0]).id;

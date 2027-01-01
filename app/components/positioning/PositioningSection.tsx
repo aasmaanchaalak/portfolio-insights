@@ -14,7 +14,7 @@ import {
   ALL_ACTIONS,
   ALL_TIME_HORIZONS,
   DEFAULT_POSITIONING,
-  defaultStrategyId,
+  NO_STRATEGY,
 } from '../../../types/positioning';
 import { PositioningChip } from './PositioningChip';
 import { useStrategies } from './useStrategies';
@@ -27,7 +27,6 @@ interface PositioningSectionProps {
 
 export function PositioningSection({ stockCode, onPositioningChange }: PositioningSectionProps) {
   const strategies = useStrategies();
-  const newPositioning = { ...DEFAULT_POSITIONING, strategyType: defaultStrategyId(strategies) };
   const [positioning, setPositioning] = useState<StockPositioning | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -188,14 +187,14 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
     if (positioning) {
       setFormData(positioning);
     } else {
-      setFormData(newPositioning);
+      setFormData(DEFAULT_POSITIONING);
     }
     setIsEditing(false);
   };
 
   const handleStartEditing = () => {
     if (!positioning) {
-      setFormData(newPositioning);
+      setFormData(DEFAULT_POSITIONING);
     }
     setIsEditing(true);
   };
@@ -246,6 +245,7 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
               value={formData.strategyType}
               onChange={(e) => setFormData({ ...formData, strategyType: e.target.value as StrategyType })}
             >
+              <option value={NO_STRATEGY}>Not set</option>
               {strategies.map(s => (
                 <option key={s.id} value={s.id}>{s.label}</option>
               ))}
@@ -299,7 +299,9 @@ export function PositioningSection({ stockCode, onPositioningChange }: Positioni
           </div>
           <div className="positioning-display-item">
             <span className="positioning-display-label">Strategy</span>
-            <PositioningChip type="strategy" value={positioning.strategyType} size="medium" />
+            {positioning.strategyType === NO_STRATEGY
+              ? <span className="positioning-empty">Not set</span>
+              : <PositioningChip type="strategy" value={positioning.strategyType} size="medium" />}
           </div>
           <div className="positioning-display-item">
             <span className="positioning-display-label">Action</span>

@@ -76,7 +76,10 @@ export const DISTRIBUTION_DEFS: Record<MetricKey, DistributionDef> = {
   },
   avgMarketCap: {
     label: 'Market cap (₹ Cr)', value: i => i.marketCap,
-    buckets: [b('Micro cap', 'below ₹5,000 Cr', 5000), b('Small cap', '₹5,000–35,000 Cr', 35000), b('Mid cap', '₹35,000 Cr–1 lakh Cr', 100000), b('Large cap', '₹1 lakh Cr+')],
+    buckets: [
+      b('Micro cap', 'below ₹1,000 Cr', 1000), b('Small cap', '₹1,000–5,000 Cr', 5000), b('Small cap 2', '₹5,000–10,000 Cr', 10000),
+      b('Mid cap', '₹10,000–50,000 Cr', 50000), b('Large cap', '₹50,000 Cr+'),
+    ],
   },
   avgDMA50: { label: 'vs 50 DMA', value: i => pctFrom(i.currentPrice, i.dma50), buckets: dmaBuckets },
   avgDMA200: { label: 'vs 200 DMA', value: i => pctFrom(i.currentPrice, i.dma200), buckets: dmaBuckets },

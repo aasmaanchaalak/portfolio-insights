@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { withAuth } from '../../lib/authMiddleware';
 import { getAllPositioning, setPositioning, setActionIntentBulk, deletePositioning } from '../../lib/queries';
 import { getStrategies } from '../../lib/strategies';
-import { DEFAULT_POSITIONING, ALL_ACTIONS, ActionIntent, defaultStrategyId } from '../../types/positioning';
+import { DEFAULT_POSITIONING, ALL_ACTIONS, ActionIntent, NO_STRATEGY } from '../../types/positioning';
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -22,14 +22,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
           return res.status(400).json({ error: 'Stock code is required' });
         }
 
-        const strategies = await getStrategies();
-        if (strategyType && !strategies.some(s => s.id === strategyType)) {
+        if (strategyType && strategyType !== NO_STRATEGY && !(await getStrategies()).some(s => s.id === strategyType)) {
           return res.status(400).json({ error: 'That strategy no longer exists. Reload and choose another.' });
         }
 
         const positioning = {
           conviction: conviction || DEFAULT_POSITIONING.conviction,
-          strategyType: strategyType || defaultStrategyId(strategies),
+          strategyType: strategyType || DEFAULT_POSITIONING.strategyType,
           actionIntent: actionIntent || DEFAULT_POSITIONING.actionIntent,
           timeHorizon: timeHorizon || undefined,
         };
@@ -52,7 +51,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
           return res.status(400).json({ error: 'Invalid action' });
         }
 
-        await setActionIntentBulk(codes, actionIntent, defaultStrategyId(await getStrategies()));
+        await setActionIntentBulk(codes, actionIntent, NO_STRATEGY);
         res.status(200).json({ success: true });
       } catch (error) {
         console.error('Error bulk-updating positioning:', error);

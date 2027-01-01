@@ -491,7 +491,7 @@
 }
 
 .positioning-allocation-label {
-  min-width: 70px;
+  flex: 0 0 96px; /* fixed, so bars line up next to long strategy names */
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--primary-text-color);
@@ -555,23 +555,27 @@
   background-color: #ef4444;
 }
 
-.positioning-bar-cap-micro {
+.positioning-bar-cap-micro-cap {
   background-color: #f97316;
 }
 
-.positioning-bar-cap-small {
+.positioning-bar-cap-small-cap {
   background-color: #eab308;
 }
 
-.positioning-bar-cap-mid {
+.positioning-bar-cap-small-cap-2 {
+  background-color: #84cc16;
+}
+
+.positioning-bar-cap-mid-cap {
   background-color: #14b8a6;
 }
 
-.positioning-bar-cap-large {
+.positioning-bar-cap-large-cap {
   background-color: #3b82f6;
 }
 
-.positioning-bar-cap-none {
+.positioning-bar-cap-none, .positioning-bar-none {
   background-color: #6b7280;
 }
 

@@ -22,7 +22,7 @@ import LoginPage from './components/LoginPage';
 import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { PositioningChips } from './components/positioning/PositioningChip';
 import { PositioningFilters, PositioningFilterState, INITIAL_POSITIONING_FILTERS } from './components/positioning/PositioningFilters';
-import { StockPositioning, Conviction, StrategyType, ActionIntent, defaultStrategyId, strategyLabel } from '../types/positioning';
+import { StockPositioning, Conviction, StrategyType, ActionIntent, NO_STRATEGY, strategyLabel } from '../types/positioning';
 import { useStrategies } from './components/positioning/useStrategies';
 const PETracker = dynamic(() => import('./components/pe/PETracker').then(m => m.PETracker), { ssr: false });
 const FactsheetPage = dynamic(() => import('./components/factsheet/FactsheetPage').then(m => m.FactsheetPage), { ssr: false });
@@ -1986,7 +1986,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                 const prev = (s as any).positioning as StockPositioning | null | undefined;
                 return {
                     ...s,
-                    positioning: { ...(prev || { conviction: 'medium', strategyType: defaultStrategyId(strategies) }), actionIntent },
+                    positioning: { ...(prev || { conviction: 'medium', strategyType: NO_STRATEGY }), actionIntent },
                 } as Stock;
             }));
             clearSelection();
@@ -2710,7 +2710,7 @@ const PortfolioInsightsPage: React.FC<{ gridKeyData: GridKeyData[]; stocks: Stoc
                                                 <div className="pp-id-name">{item.scripName}</div>
                                                 <div className="pp-id-sub">
                                                     {ticker && <span className="pp-ticker">{ticker}</span>}
-                                                    {pos.strategyType && <span className="pp-strategy">{strategyLabel(strategies, pos.strategyType)}</span>}
+                                                    {pos.strategyType && pos.strategyType !== NO_STRATEGY && <span className="pp-strategy">{strategyLabel(strategies, pos.strategyType)}</span>}
                                                     {!isAnalyst && it.mtf && <span className="pp-mtf" title="Bought with MTF (Margin Trading Facility)">MTF</span>}
                                                     {pledged && <span className="pp-pledged" title={`Pledged ${it.pledgedQty.toLocaleString('en-IN')}${it.pledgedWhere ? ' · ' + it.pledgedWhere : ''}`}>PLEDGED</span>}
                                                 </div>

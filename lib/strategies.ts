@@ -4,7 +4,7 @@
 
 import { transaction } from './db';
 import { getSetting } from './queries';
-import { DEFAULT_STRATEGIES, MAX_STRATEGIES, MAX_STRATEGY_LABEL, Strategy } from '../types/positioning';
+import { DEFAULT_STRATEGIES, MAX_STRATEGIES, MAX_STRATEGY_LABEL, NO_STRATEGY, Strategy } from '../types/positioning';
 
 const KEY = 'strategy_buckets';
 
@@ -59,7 +59,7 @@ export async function saveStrategies(
     if (new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) {
       throw new StrategyError('The list was changed elsewhere. Reload and try again.');
     }
-    const taken = new Set(current.map(s => s.id));
+    const taken = new Set([NO_STRATEGY, ...current.map(s => s.id)]);
     const next = input.map((s, i): Strategy => {
       const old = s.id ? byId.get(s.id) : undefined;
       if (old) return old.label === labels[i] ? old : { id: old.id, label: labels[i] };

@@ -877,7 +877,7 @@ export async function setPositioning(stockCode: string, positioning: StockPositi
 }
 
 // Set the action (add / hold / trim / exit) for many stocks at once. Stocks with
-// no positioning row yet get one with the default conviction and strategy.
+// no positioning row yet get one with the default conviction.
 export async function setActionIntentBulk(stockCodes: string[], actionIntent: string, defaultStrategy: string): Promise<void> {
   await query(`
     INSERT INTO stock_positioning (stock_code, conviction, strategy_type, action_intent)

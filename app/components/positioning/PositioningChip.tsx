@@ -7,6 +7,7 @@ import {
   ActionIntent,
   CONVICTION_LABELS,
   strategyLabel,
+  NO_STRATEGY,
   ACTION_LABELS,
 } from '../../../types/positioning';
 import { useStrategies } from './useStrategies';
@@ -59,7 +60,7 @@ export function PositioningChips({ conviction, strategyType, actionIntent, size 
       {conviction && (
         <PositioningChip type="conviction" value={conviction} size={size} />
       )}
-      {strategyType && (
+      {strategyType && strategyType !== NO_STRATEGY && (
         <PositioningChip type="strategy" value={strategyType} size={size} />
       )}
       {actionIntent && (
