@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { withAuth, authUser } from '../../lib/authMiddleware';
 import { getAccountHoldings, getAccountsMeta, setAccountMeta } from '../../lib/accounts';
+import { getExclusionCheck } from '../../lib/exclusions';
 
 // GET → { accounts: AccountMeta[] (only those in the latest upload), holdings, updatedAt }
 // PUT → { portfolio, label?, familyOffice? }  (admin only)
@@ -12,11 +13,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
   try {
     if (req.method === 'GET') {
-      const [snap, meta] = await Promise.all([getAccountHoldings(), getAccountsMeta()]);
+      const [snap, meta, isExcluded] = await Promise.all([getAccountHoldings(), getAccountsMeta(), getExclusionCheck()]);
       const inUpload = new Set((snap?.holdings || []).map(h => h.portfolio));
       res.status(200).json({
         accounts: meta.filter(m => inUpload.has(m.portfolio)),
-        holdings: snap?.holdings || [],
+        holdings: (snap?.holdings || []).filter(h => !isExcluded(h.nseCode, h.bseCode)),
         updatedAt: snap?.updatedAt || null,
       });
     } else if (req.method === 'PUT') {

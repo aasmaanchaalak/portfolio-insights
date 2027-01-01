@@ -64,6 +64,7 @@ export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (
   // Operations settings (F&O portfolio, analyst visibility threshold in ₹ lakh)
   const [opsFoPortfolio, setOpsFoPortfolio] = useState('');
   const [opsAnalystLakh, setOpsAnalystLakh] = useState('');
+  const [opsExcluded, setOpsExcluded] = useState('');
   const [opsSaving, setOpsSaving] = useState(false);
   const [opsMsg, setOpsMsg] = useState('');
 
@@ -131,6 +132,7 @@ export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (
       const data = await res.json();
       setOpsFoPortfolio(data.foPortfolio || '');
       setOpsAnalystLakh(String(data.analystMinInvested / 100000));
+      setOpsExcluded((data.excludedStocks || []).join(', '));
     } catch {}
   };
 
@@ -146,7 +148,7 @@ export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (
       const res = await fetch('/api/settings/operations', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ foPortfolio: opsFoPortfolio, analystMinInvested: Math.round(lakh * 100000) }),
+        body: JSON.stringify({ foPortfolio: opsFoPortfolio, analystMinInvested: Math.round(lakh * 100000), excludedStocks: opsExcluded.split(',') }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -155,6 +157,7 @@ export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (
       const saved = await res.json();
       setOpsFoPortfolio(saved.foPortfolio || '');
       setOpsAnalystLakh(String(saved.analystMinInvested / 100000));
+      setOpsExcluded((saved.excludedStocks || []).join(', '));
       fetchAnalystVisibility();
       setOpsMsg('Saved ✓');
     } catch (err) {
@@ -708,6 +711,10 @@ export default function AdminPanel({ onStrategiesMoved }: { onStrategiesMoved: (
           <label className="firm-field">
             <span>Analyst visibility threshold <em>(₹ lakh invested; smaller holdings are hidden from analysts)</em></span>
             <input type="number" min="0" step="any" value={opsAnalystLakh} onChange={e => setOpsAnalystLakh(e.target.value)} placeholder="20" />
+          </label>
+          <label className="firm-field">
+            <span>Excluded stocks <em>(NSE or BSE codes, comma-separated; left out of the Dashboard, Portfolio and all weights. Reload after saving)</em></span>
+            <input type="text" value={opsExcluded} onChange={e => setOpsExcluded(e.target.value)} placeholder="e.g. ABC, 500001" />
           </label>
         </div>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>

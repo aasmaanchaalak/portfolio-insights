@@ -5380,13 +5380,16 @@ const App: React.FC = () => {
             alert(`${exitedStocks.length} exited ${exitedStocks.length === 1 ? 'company' : 'companies'} moved to Pipeline → Exited-Watch:\n\n${list}`);
         }
 
-        setGridKeyData(data);
+        // Read the holdings back: the server leaves out excluded stocks.
+        const saved = await fetch('/api/gridkey').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        const holdings: GridKeyData[] = saved?.gridKeyData ?? data;
+        setGridKeyData(holdings);
         setPrivateInvestments(privateInv);
 
         // Save portfolio value to history after gridKey is updated
         await savePortfolioValueToHistory();
         // Snapshot quality metrics using the freshly uploaded holdings
-        await savePortfolioMetricsToHistory(data, stocks);
+        await savePortfolioMetricsToHistory(holdings, stocks);
 
         setTimeout(() => setPage('insights'), 1000);
     };

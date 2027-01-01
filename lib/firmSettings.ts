@@ -15,6 +15,7 @@ const KEYS = {
   benchmark: 'benchmark_index',
   foPortfolio: 'fo_portfolio',
   analystMinInvested: ANALYST_MIN_INVESTED_KEY,
+  excludedStocks: 'excluded_stocks',  // comma-separated NSE/BSE codes
 } as const;
 
 export const DEFAULT_FIRM_NAME = 'Portfolio Insights';
@@ -136,17 +137,19 @@ export async function updateFirmSettings(update: FirmSettingsUpdate): Promise<Fi
 export interface OpsSettings {
   foPortfolio: string;          // PF Data portfolio whose holdings sit in the F&O account ('' = none)
   analystMinInvested: number;   // ₹; analysts don't see holdings below this
+  excludedStocks: string[];     // codes left out of views and calculations (lib/exclusions.ts)
 }
 
 let opsCache: { ops: OpsSettings; at: number } | null = null;
 
 export async function getOpsSettings(): Promise<OpsSettings> {
   if (opsCache && Date.now() - opsCache.at < CACHE_MS) return opsCache.ops;
-  const [fo, min] = await Promise.all([getSetting(KEYS.foPortfolio), getSetting(KEYS.analystMinInvested)]);
+  const [fo, min, excluded] = await Promise.all([getSetting(KEYS.foPortfolio), getSetting(KEYS.analystMinInvested), getSetting(KEYS.excludedStocks)]);
   const parsed = min != null && min !== '' ? Number(min) : NaN;
   const ops = {
     foPortfolio: fo?.trim() || '',
     analystMinInvested: Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_ANALYST_MIN_INVESTED,
+    excludedStocks: (excluded || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean),
   };
   opsCache = { ops, at: Date.now() };
   return ops;
@@ -156,6 +159,7 @@ export async function updateOpsSettings(update: Partial<OpsSettings>): Promise<O
   const writes: Promise<void>[] = [];
   if (update.foPortfolio !== undefined) writes.push(setSetting(KEYS.foPortfolio, update.foPortfolio.trim()));
   if (update.analystMinInvested !== undefined) writes.push(setSetting(KEYS.analystMinInvested, String(update.analystMinInvested)));
+  if (update.excludedStocks !== undefined) writes.push(setSetting(KEYS.excludedStocks, update.excludedStocks.join(',')));
   await Promise.all(writes);
   opsCache = null;
   clearAnalystThresholdCache();

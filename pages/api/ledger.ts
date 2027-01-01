@@ -1,10 +1,12 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { withAuth, authUser } from '../../lib/authMiddleware';
 import { getLedgerEntries, getLedgerSnapshots, twrIndex } from '../../lib/ledger';
+import { getExclusionCheck } from '../../lib/exclusions';
 
 // GET: the transaction ledger built from daily holdings statements (lib/ledger.ts).
 // { start, twr, entries, snapshots }. Analysts get only the time-weighted index
-// (no quantities or amounts). ?since=YYYY-MM-DD limits entries.
+// (no quantities or amounts). ?since=YYYY-MM-DD limits entries;
+// ?calc=1 (Dashboard returns) leaves out entries of excluded stocks.
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
@@ -18,7 +20,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(200).json({ start, twr, entries: [], snapshots: [] });
     }
     const since = typeof req.query.since === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.since) ? req.query.since : undefined;
-    const entries = await getLedgerEntries({ since });
+    let entries = await getLedgerEntries({ since });
+    if (req.query.calc === '1') {
+      const isExcluded = await getExclusionCheck();
+      entries = entries.filter(e => !isExcluded(e.code, e.nseCode, e.bseCode));
+    }
     return res.status(200).json({
       start,
       twr,

@@ -19,6 +19,8 @@ import {
   UserRole,
 } from './queries';
 
+import { getExclusionCheck } from './exclusions';
+
 /** Reads both builders need; pass the same promises to avoid querying twice. */
 export interface SharedReads {
   gridKey?: Promise<any[] | null>;
@@ -29,7 +31,7 @@ export interface SharedReads {
 export async function getPortfolioResponse(role: UserRole, shared: SharedReads = {}): Promise<any[]> {
   // Everything in one parallel round trip (the Screener snapshot used to be
   // fetched first, costing an extra sequential trip to the database).
-  const [portfolioData, remarksMap, assignmentsMap, bucketsMap, entryDataMap, positioningMap, themesMap, pledgesMap, mtfMap, gridKey, overrides] = await Promise.all([
+  const [portfolioData, remarksMap, assignmentsMap, bucketsMap, entryDataMap, positioningMap, themesMap, pledgesMap, mtfMap, gridKey, overrides, isExcluded] = await Promise.all([
     getPortfolioData(),
     getAllRemarks(),
     getAllAssignments(),
@@ -41,6 +43,7 @@ export async function getPortfolioResponse(role: UserRole, shared: SharedReads =
     role === 'analyst' ? Promise.resolve({} as Record<string, boolean>) : getAllMtf(),
     shared.gridKey ?? getGridKeyData(),
     role === 'analyst' ? (shared.overrides ?? getAnalystOverrides()) : Promise.resolve(null),
+    getExclusionCheck(),
   ]);
 
   if (!portfolioData || portfolioData.length === 0) return [];
@@ -49,7 +52,7 @@ export async function getPortfolioResponse(role: UserRole, shared: SharedReads =
   const gridKeyByCode: Record<string, { quantity: number | null; averageBuyPrice: number | null }> = {};
   for (const item of gridKey || []) {
     const code = item.nseCode || item.bseCode;
-    if (!code) continue;
+    if (!code || isExcluded(item.nseCode, item.bseCode)) continue;
     gridKeyByCode[code] = {
       quantity: item.quantity != null ? Number(item.quantity) : null,
       averageBuyPrice: item.averageBuyPrice != null ? Number(item.averageBuyPrice) : null,
@@ -118,13 +121,14 @@ export async function getPortfolioResponse(role: UserRole, shared: SharedReads =
 
 /** GET payload: holdings (filtered for analysts) plus private-investment totals. */
 export async function getGridKeyResponse(role: UserRole, shared: SharedReads = {}) {
-  const [gridKeyData, privateInvestments, overrides] = await Promise.all([
+  const [gridKeyData, privateInvestments, overrides, isExcluded] = await Promise.all([
     shared.gridKey ?? getGridKeyData(),
     getPrivateInvestments(),
     role === 'analyst' ? (shared.overrides ?? getAnalystOverrides()) : Promise.resolve(null),
+    getExclusionCheck(),
   ]);
 
-  let visibleData = gridKeyData || [];
+  let visibleData = (gridKeyData || []).filter((item: any) => !isExcluded(item.nseCode, item.bseCode));
   if (overrides) {
     visibleData = visibleData.filter((item: any) => {
       const code = item.nseCode || item.bseCode;

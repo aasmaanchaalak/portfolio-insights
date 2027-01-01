@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getGridKeyData, getPortfolioData } from '../../../lib/queries';
+import { getExclusionCheck } from '../../../lib/exclusions';
 
 // Public "share" endpoint: returns per-holding name, NSE/BSE tickers, average
 // buy price, weightage (% of total portfolio value), position as % of the
@@ -27,12 +28,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 
   try {
-    const [gridKeyData, portfolioData] = await Promise.all([
+    const [gridKeyData, portfolioData, isExcluded] = await Promise.all([
       getGridKeyData(),
       getPortfolioData(),
+      getExclusionCheck(),
     ]);
 
-    const holdings = gridKeyData || [];
+    const holdings = (gridKeyData || []).filter((h: any) => !isExcluded(h.nseCode, h.bseCode));
     const stocks = portfolioData || [];
 
     // Map stock code -> portfolio stock, matching the app's join logic.

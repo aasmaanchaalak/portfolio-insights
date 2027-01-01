@@ -321,7 +321,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
 
     // Load exits and partial sells — sold positions still count in period returns.
     useEffect(() => {
-        fetch('/api/exits')
+        fetch('/api/exits?calc=1')
             .then(r => (r.ok ? r.json() : null))
             .then(d => d && setExitData({ exits: d.exits || [], trims: d.trims || [] }))
             .catch(err => console.error('Error loading exits:', err));
@@ -329,7 +329,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
 
     // Load ledger entries (empty for analysts).
     useEffect(() => {
-        fetch('/api/ledger')
+        fetch('/api/ledger?calc=1')
             .then(r => (r.ok ? r.json() : null))
             .then(d => Array.isArray(d?.entries) && setLedgerEntries(d.entries))
             .catch(err => console.error('Error loading ledger:', err));
