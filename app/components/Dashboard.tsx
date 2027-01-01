@@ -1659,7 +1659,7 @@ const Dashboard: React.FC<DashboardProps> = ({ gridKeyData, stocks, privateInves
                                                 style={{ width: `${Math.max(item.weight, 2)}%` }}
                                             />
                                         </div>
-                                        <span className="positioning-allocation-percent">{item.weight.toFixed(1)}%</span>
+                                        <span className="positioning-allocation-percent" style={{ minWidth: 76, whiteSpace: 'nowrap' }}>{item.weight.toFixed(1)}% ({item.count})</span>
                                         <div className="positioning-tooltip">
                                             <div className="positioning-tooltip-header">{item.label}{item.range && ` (${item.range})`}: {item.count} {item.count === 1 ? 'stock' : 'stocks'}</div>
                                             <div className="positioning-tooltip-stocks">
